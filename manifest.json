@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Öğretmen Asistanı e-Okul Yardımcısı",
-  "version": "2.12.5",
+  "version": "2.12.6",
   "description": "Not, sınav/proje tarihleri, kitaplık, okuma ve karne görüşleri için ortak yardımcı.",
   "permissions": [
     "storage",

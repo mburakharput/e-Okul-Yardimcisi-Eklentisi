@@ -1,12 +1,12 @@
 # Öğretmen Asistanı e-Okul Yardımcısı
 
-Özgün e-Okul eklentisinin ayrı çalışma deposu. Sürüm: **2.12.5**.
+Özgün e-Okul eklentisinin ayrı çalışma deposu. Sürüm: **2.12.6**.
 
 Öğretmen Asistanı uygulaması bu eklentinin kaynaklarını ve eski kurulum paketlerini artık kendi deposunda tutmaz.
 
 ## Kurulum
 
-`ogretmen-asistani-e-okul-yardimcisi-2.12.5.zip` tam kaynak paketidir; vendor kitaplıkları ve simgeler dahildir. Paketi açıp Edge uzantıları bölümünden açılan klasörü yükleyin. Mevcut kurulumda dosyaları güncelledikten sonra uzantıyı, uygulama sayfasını ve e-Okul sayfasını yeniden yükleyin.
+`ogretmen-asistani-e-okul-yardimcisi-2.12.6.zip` tam kaynak paketidir; vendor kitaplıkları ve simgeler dahildir. Paketi açıp Edge uzantıları bölümünden açılan klasörü yükleyin. Mevcut kurulumda dosyaları güncelledikten sonra uzantıyı, uygulama sayfasını ve e-Okul sayfasını yeniden yükleyin.
 
 ## Öğrenci listesini alma
 
