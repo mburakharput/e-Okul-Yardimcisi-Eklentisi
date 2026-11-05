@@ -127,7 +127,7 @@
  const gradeHints=new Map();let gradeAbort=null;
  const gradePanel=document.createElement('details');gradePanel.id='gradeSuggestions';
  gradePanel.innerHTML=`<summary>✨ Notlara göre görüş grubu öner</summary><p>Tüm derslerin yazılı ve ders içi katılım notlarını ayrı değerlendirir. Boş notlar sıfır sayılmaz. Bu hesap resmî ağırlıklı dönem ortalaması değildir.</p><div id="gradeBands"></div><label><input id="gradeCompare" type="checkbox" checked> Yazılı ve katılım arasındaki farkı da değerlendir</label><label>Güçlü not eşiği <input id="gradeHigh" type="number" min="1" max="100" value="75"></label><label>Destek eşiği <input id="gradeLow" type="number" min="0" max="99" value="60"></label><label><input id="gradeKeep" type="checkbox" checked> Elle seçtiğim grupları ve metinleri koru</label><button id="gradeRead" type="button">Notları oku ve grupları öner</button><button id="gradeStop" type="button" disabled>Durdur</button><p>Öneriler öğrenci kartlarına gelir. Grubu değiştirebilir, görüşleri hazırlayıp kontrol ettikten sonra kaydedebilirsiniz. Notlar yalnız bu sayfada değerlendirilir.</p>`;
- const gradePace=OAPace.selector();gradePanel.append(gradePace.label);
+ const gradePace=OAPace.selector('Öğrenci başına 15–30 sn');gradePanel.append(gradePace.label);
  window.addEventListener('pagehide',()=>gradeAbort?.abort());
  ui('groupLabel').before(gradePanel);
  let gradeConfig=RemarksGrades.settings();
@@ -151,7 +151,7 @@
     const d=state.draft[key(p)];
     return editable(p.fields[term-1])&&!(ui('gradeKeep').checked&&(d.manualGroup||d.text||d.group&&!d.autoGroup))&&records.filter(r=>r.no===p.no&&norm(r.name)===norm(p.name)).length===1;
    });
-   const gap=OAPace.interval(minutes,Math.max(1,eligible.length));let requested=0;
+   let requested=0;
    for(const p of pupils){
     if(gradeAbort.signal.aborted)throw new DOMException('Durduruldu','AbortError');if(context()!==ctx)throw Error('Sınıf veya dönem değişti; okuma durduruldu.');
     const d=state.draft[key(p)];if(!editable(p.fields[term-1])){processed++;continue;}
@@ -160,7 +160,7 @@
     const matches=records.filter(r=>r.no===p.no&&norm(r.name)===norm(p.name));
     if(matches.length!==1){missing++;gradeHints.set(key(p),'Not defteri tek olarak eşleşmedi; grubu elle seçin.');processed++;continue;}
     try{
-     if(requested){notice='Sıradaki öğrencinin not defteri için bekleniyor.';status();if(!(await OAPace.wait(gap,gradeAbort.signal)))throw new DOMException('Durduruldu','AbortError');}
+     if(requested){notice='Sıradaki öğrencinin not defteri için bekleniyor.';status();if(!(await OAPace.wait(OAPace.stepDelay(minutes,eligible.length,15000,30000),gradeAbort.signal)))throw new DOMException('Durduruldu','AbortError');}
      if(context()!==ctx)throw Error('Sınıf veya dönem değişti; okuma durduruldu.');
      requested++;
      const courses=await RemarksGradesReader.read(matches[0],term,gradeAbort.signal);if(context()!==ctx)throw Error('Sınıf veya dönem değişti; okuma durduruldu.');

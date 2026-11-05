@@ -2,10 +2,16 @@
   'use strict';
   const durations = [5, 10, 15, 30, 45, 60];
 
-  function selector() {
+  function selector(defaultLabel) {
     const label = document.createElement('label');
     const input = document.createElement('select');
     label.append('Hedef işlem süresi ', input);
+    if (defaultLabel) {
+      const option = document.createElement('option');
+      option.value = '0';
+      option.textContent = defaultLabel;
+      input.append(option);
+    }
     for (const minutes of durations) {
       const option = document.createElement('option');
       option.value = String(minutes);
@@ -49,6 +55,16 @@
     if (pace) pace.nextAt = Date.now() + pace.gap;
   }
 
+  function randomGap(minimum, maximum) {
+    return minimum + Math.floor(Math.random() * (maximum - minimum + 1));
+  }
+
+  function stepDelay(minutes, count, minimum, maximum) {
+    if (count === 1) return 0;
+    const target = minutes ? interval(minutes, count) : 0;
+    return Math.max(target, randomGap(minimum, maximum));
+  }
+
   let requestTail = Promise.resolve();
   let nextRequestAt = 0;
   const documentLifetime = new AbortController();
@@ -63,14 +79,14 @@
       try {
         return await send();
       } finally {
-        nextRequestAt = Date.now() + 3000 + Math.floor(Math.random() * 4001);
+        nextRequestAt = Date.now() + randomGap(3000, 7000);
       }
     });
     requestTail = task.catch(() => {});
     return task;
   }
 
-  const api = {selector, interval, wait, schedule, remaining, mark, request};
+  const api = {selector, interval, wait, schedule, remaining, mark, request, stepDelay};
   root.OAPace = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);
