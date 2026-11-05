@@ -29,10 +29,10 @@
  const host=document.createElement('div');host.id='eokul-students';host.style.cssText='position:fixed;right:14px;bottom:14px;width:370px;max-width:94vw;z-index:2147483647';
  const root=host.attachShadow({mode:'closed'});globalThis.OAPanelRoot=root;
  root.innerHTML=`<style>:host{all:initial}*{box-sizing:border-box}section{font:14px/1.5 system-ui;color:#173047;background:white;border:1px solid #b9ccd9;border-radius:12px;box-shadow:0 6px 30px #17304733}header{padding:12px;background:#173d56;color:white;border-radius:12px 12px 0 0;display:flex;justify-content:space-between}main{padding:12px;max-height:70vh;overflow:auto}button,select,textarea{font:inherit}button{cursor:pointer;padding:8px;border:1px solid #bacbd8;border-radius:6px;background:#eef4f8;color:#173047;margin:3px}button:disabled{opacity:.4}select,textarea{width:100%}textarea{height:95px}#people{max-height:130px;overflow:auto}label{display:block;margin:5px 0}#status{background:#edf5f6;padding:8px;white-space:pre-wrap}details{margin:10px 0}ol{max-height:100px;overflow:auto;padding-left:22px}</style><section><header>Öğrenci Okuma Yardımcısı <button id="fold">−</button></header><main><p>Seçili sınıfın öğrencilerine okudukları kitapları ekler.</p><details open><summary>Kitap seç → öğrencileri seç</summary><select id="book"></select><button id="everyone">Tüm öğrencileri seç</button><button id="none">Seçimi temizle</button><div id="people"></div><button id="prepare">Seçtiklerimi listeye al</button></details><details>
-  <summary>Öğretmen Asistanı’ndan aktar</summary>
-  <p>Öğretmen Asistanı’nda oluşturulan öğrenci okuma JSON paketini seçin.</p>
-  <input id="assistantFile" type="file" accept=".json">
-  <button id="assistantImport">JSON listesini hazırla</button>
+  <summary>Yerel dosyadan öğrenci–kitap listesi</summary>
+  <p>Excel dosyasının ilk sayfasında Okul No ve Kitap Adı sütunları olmalı. Eski okuma JSON dosyaları da açılabilir.</p>
+  <input id="assistantFile" type="file" accept=".xlsx,.json">
+  <button id="assistantImport">Dosyadan listeyi hazırla</button>
 </details><details><summary>Excel’den öğrenci–kitap listesi yapıştır</summary><p>İki sütunu kopyalayın: <b>Okul No</b> ve <b>Kitap Adı</b>. Her satıra bir kitap. Aynı öğrenci birden fazla satırda olabilir.</p><textarea id="mapping" placeholder="Okul No&#9;Kitap Adı"></textarea><button id="import">Listeyi hazırla</button></details><p id="status"></p><ol id="preview"></ol><label><input type="checkbox" id="confirm"> Sınıfı ve listedeki öğrenci–kitap eşleşmelerini kontrol ettim.</label><button id="one">Bir öğrenciyi dene</button><button id="all">Kalanları kaydet</button><button id="stop">Durdur</button><button id="report">İşlem raporu indir</button><p><small>Liste dışındaki işaretler korunur. Belirsiz kayıt yeniden gönderilmez. Çalışırken bu sayfada elle değişiklik yapmayın.</small></p></main></section>`;
  document.body.append(host);const ui=id=>root.getElementById(id);
  const hiddenStyle=document.createElement('style');hiddenStyle.textContent='[hidden]{display:none!important}';root.append(hiddenStyle);
@@ -97,10 +97,6 @@ const excelPanel=assistantPanel.nextElementSibling;
   }catch(e){state=previous;ui('operation').value=operation;try{await persist();}catch{}throw e;}
   finally{busy=false;bridgeImporting=false;}
  }
- OAWebExt.runtime.onMessage.addListener((m,sender,reply)=>{
-  if(m?.bridge!==READING_BRIDGE||sender.id!==OAWebExt.runtime.id||sender.tab)return;
-  readingReceive(m).then(reply).catch(e=>reply({bridge:READING_BRIDGE,ok:false,error:e.message}));return true;
- });
 
  function render(){
   const clearing=state.action==='clear',removing=state.action==='remove'||clearing;ui('operation').value=clearing?'clear':removing?'remove':'add';ui('removePanel').hidden=!removing||clearing;ui('clearPanel').hidden=!clearing;randomPanel.hidden=removing;
@@ -138,10 +134,11 @@ excelPanel.open=true;
  async function loadBooks(force=false){
   if(state.active || state.pending)return;
   if(books().length){notice=`${books().length} kitap hazır. Kitap seçebilir veya rastgele öneri hazırlayabilirsiniz.`;options();return;}
+  if(!force){notice="Kitap listesini açmak için Kitapları getir düğmesini kullanın.";return;}
   const first=roster()[0];if(!first){notice='Önce sınıfı seçip e-Okul’daki Seç düğmesine basın.';return;}
   const ctx=context();
-  if(!force && state.catalogLoad===ctx){notice='Kitap listesi açılamadı veya sınıf kitaplığı boş. Sınıf kitaplığını kontrol edin; Kitapları getir ile tekrar deneyebilirsiniz.';return;}
-  state.catalogLoad=ctx;await persist();notice='Kitapları almak için ilk öğrenci açılıyor…';render();first.button.click();
+  if(!(await OAPace.waitNavigation('studentBooks'))||context()!==ctx||!first.button.isConnected)return;
+  state.catalogLoad=ctx;await persist();notice='Kitapları almak için ilk öğrenci açılıyor…';render();OAPace.recordNavigation('studentBooks');first.button.click();
  }
  function prepare(rows){
   if(state.active || state.pending)throw Error('Önce devam eden kaydı sonuçlandırın.');
@@ -159,7 +156,10 @@ excelPanel.open=true;
  }
  function archived(){return [...(state.history || []),...(state.log.length?[{action:state.action || 'add',context:state.context,log:state.log}]:[])];}
  async function pause(message){state.active=false;notice=message;await persist();render();}
- async function tick(){
+ const pace=OAPace.selector();
+ ui('all').before(pace.label);
+ const tick=OAActiveTask(step,()=>state.active,1200);
+ async function step(){
   if(busy || !state.active)return;busy=true;
   try{
    if(state.assistant&&readingClass()!==state.assistant.classKey)throw Error('Kaynak sınıfla e-Okul sınıfı eşleşmiyor.');
@@ -169,10 +169,11 @@ excelPanel.open=true;
    const row=roster().filter(r=>r.no===q.no);if(row.length!==1)throw Error('Öğrenci bulunamadı.');
    let p=state.pending;
    if(p && Date.now()-p.at>45000)throw Error('Ekran yanıtı doğrulanamadı. Kaydı elle kontrol edin; otomatik tekrar yapılmadı.');
-   if(!p){state.pending={phase:'select',doc:docId,at:Date.now()};await persist();if(!stopped)row[0].button.click();return;}
+   if(!p){if(state.pace&&Date.now()>state.pace.endsAt)throw Error('İşlem süresi doldu.');const wait=OAPace.remaining(state.pace);if(wait){notice='Sıradaki öğrenci için bekleniyor.';render();return wait;}const navigation=OAPace.claimNavigation('studentBooks');if(navigation)return navigation;OAPace.mark(state.pace);state.pending={phase:'select',doc:docId,at:Date.now()};await persist();if(!stopped){OAPace.recordNavigation('studentBooks');row[0].button.click();}return;}
    if(p.doc===docId)return;
    if(p.phase==='saved'){
-    state.pending={...p,phase:'verify',doc:docId,at:Date.now()};await persist();if(!stopped)row[0].button.click();return;
+    const navigation=OAPace.claimNavigation('studentBooks');if(navigation)return navigation;
+    state.pending={...p,phase:'verify',doc:docId,at:Date.now()};await persist();if(!stopped){OAPace.recordNavigation('studentBooks');row[0].button.click();}return;
    }
    if(selectedNo()!==q.no)throw Error('Açılan öğrencinin okul numarası doğrulanamadı. Kayıt yapılmadı.');
    const list=books(),clearing=state.action==='clear';
@@ -185,11 +186,12 @@ excelPanel.open=true;
    }else if(p.phase==='select'){
     if(!targets.every(b=>b.box.checked===desired)){
      const save=saveButton();const before=list.filter(b=>b.box.checked).map(b=>norm(b.title));
+     const navigation=OAPace.claimNavigation('studentBooks');if(navigation)return navigation;
      state.pending={phase:'saved',doc:docId,at:Date.now(),before};await persist();
      if(stopped)return;
      if(context()!==state.context||(state.assistant&&readingClass()!==state.assistant.classKey))throw Error('Kayıt öncesinde sınıf değişti; kayıt gönderilmedi.');
      for(const b of targets)b.box.checked=desired;
-     save.click();return;
+     OAPace.recordNavigation('studentBooks');save.click();return;
     }
    }else throw Error('Bilinmeyen işlem durumu.');
    state.log.push({okul_no:q.no,kitaplar:q.books,islem:desired?'add':'remove',degisen_kitaplar:p.phase==='verify'?q.books.filter(t=>desired?!p.before.includes(norm(t)):p.before.includes(norm(t))):[],durum:p.phase==='verify'?(desired?'yeniden açılarak doğrulandı':'silme yeniden açılarak doğrulandı'):(desired?'zaten işaretli':'zaten işaretsiz')});state.index++;state.pending=null;state.tested=true;
@@ -246,9 +248,20 @@ excelPanel.open=true;
  ui('import').onclick=run(()=>{const rows=ui('mapping').value.trim().split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split('\t').map(v=>v.trim()));if(norm(rows[0]?.[0])==='okul no')rows.shift();if(rows.some(r=>r.length!==2))throw Error('Excel’den tam iki sütun kopyalayın: Okul No ve Kitap Adı.');return prepare(rows);});
  ui('assistantImport').onclick=run(async()=>{
   const file=ui('assistantFile').files[0];
-  if(!file)throw Error('Önce Öğretmen Asistanı JSON dosyasını seçin.');
-  if(file.size>5000000)throw Error('JSON dosyası çok büyük.');
+  if(!file)throw Error('Önce Excel veya JSON dosyasını seçin.');
+  if(file.size>5000000)throw Error('Dosya çok büyük.');
 
+  if(/\.xlsx$/i.test(file.name)){
+   const workbook=XLSX.read(await file.arrayBuffer(),{type:'array'});
+   const sheet=workbook.Sheets[workbook.SheetNames[0]];
+   if(!sheet)throw Error('Excel sayfası bulunamadı.');
+   const [header,...rows]=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',blankrows:false,raw:false});
+   if(norm(header?.[0])!=='okul no'||norm(header?.[1])!=='kitap adı'||header.slice(2).some(Boolean)){
+    throw Error('İlk satırda Okul No ve Kitap Adı başlıkları olmalı.');
+   }
+   if(rows.some(row=>row.slice(2).some(Boolean)))throw Error('Excel dosyasında yalnızca iki sütun olmalı.');
+   return prepare(rows.map(([no,title])=>[String(no??'').trim(),String(title??'').trim()]));
+  }
   const data=JSON.parse(await file.text());
 
   if(
@@ -257,7 +270,7 @@ excelPanel.open=true;
     data.kind!=='student-reading' ||
     !Array.isArray(data.records)
   ){
-    throw Error('Bu dosya geçerli bir Öğretmen Asistanı öğrenci okuma paketi değil.');
+    throw Error('Bu JSON dosyasında geçerli öğrenci okuma kayıtları bulunamadı.');
   }
 
   if(!data.records.length){
@@ -281,12 +294,12 @@ excelPanel.open=true;
     classId:data.class_id || null,
     createdAt:data.created_at || null
   };
-  notice=`Öğretmen Asistanı paketi hazır: ${rows.length} öğrenci–kitap kaydı. Önizlemeyi kontrol edip onaylayın.`;
+  notice=`Yerel dosya hazır: ${rows.length} öğrenci–kitap kaydı. Önizlemeyi kontrol edip onaylayın.`;
   await persist();
 });
  for(const [id,checked]of [['everyone',true],['none',false]])ui(id).onclick=run(async()=>{ui('people').querySelectorAll('input').forEach(c=>c.checked=checked);if(state.action==='clear'&&ui('clearScope').value==='selected')await prepareClear();});
- for(const [id,single]of [['one',true],['all',false]])ui(id).onclick=run(async()=>{if(bridgeImporting||busy||state.active)return;if(state.assistant&&!single&&!state.tested)throw Error('Önce bir öğrenciyi deneyip sonucu kontrol edin.');if(state.assistant&&readingClass()!==state.assistant.classKey)throw Error('Kaynak sınıfla e-Okul sınıfı eşleşmiyor.');if(!ui('confirm').checked)throw Error('Önce eşleşmeleri kontrol edip onay kutusunu işaretleyin.');if(context()!==state.context)throw Error('Sınıf değişti; listeyi yeniden hazırlayın.');if(state.pending)throw Error('Belirsiz kayıt var; işlem raporunu kontrol edin.');stopped=false;state.single=single;state.active=true;notice='Öğrenci açılıyor…';await persist();await tick();});
- ui('stop').onclick=run(async()=>{stopped=true;await pause('Durduruldu. Gönderilmiş kayıt geri alınmaz.');});
+ for(const [id,single]of [['one',true],['all',false]])ui(id).onclick=run(async()=>{if(bridgeImporting||busy||state.active)return;if(state.assistant&&!single&&!state.tested)throw Error('Önce bir öğrenciyi deneyip sonucu kontrol edin.');if(state.assistant&&readingClass()!==state.assistant.classKey)throw Error('Kaynak sınıfla e-Okul sınıfı eşleşmiyor.');if(!ui('confirm').checked)throw Error('Önce eşleşmeleri kontrol edip onay kutusunu işaretleyin.');if(context()!==state.context)throw Error('Sınıf değişti; listeyi yeniden hazırlayın.');if(state.pending)throw Error('Belirsiz kayıt var; işlem raporunu kontrol edin.');stopped=false;state.single=single;state.pace=OAPace.schedule(pace.minutes(),single?1:Math.max(1,state.queue.length-state.index));state.active=true;notice='Öğrenci açılıyor…';await persist();await tick();});
+ ui('stop').onclick=run(async()=>{stopped=true;tick.cancelPending();await pause('Durduruldu. Gönderilmiş kayıt geri alınmaz.');});
  ui('reconcile').onclick=run(async()=>{
   if(context()!==state.context)throw Error('Önce işlemin başladığı sınıfa dönün.');
   if(!state.pending || state.active)return;
@@ -294,12 +307,12 @@ excelPanel.open=true;
    state.pending=null;notice='Henüz kayıt gönderilmemişti. Bir öğrenciyi dene ile devam edebilirsiniz.';await persist();return;
   }
   state.pending={...state.pending,phase:'saved',doc:'manual-reconcile',at:Date.now()};
-  stopped=false;state.active=true;state.single=true;notice='Kayıt göndermeden öğrenci yeniden açılıp kontrol ediliyor.';await persist();await tick();
+  stopped=false;state.active=true;state.single=true;state.pace=null;notice='Kayıt göndermeden öğrenci yeniden açılıp kontrol ediliyor.';await persist();await tick();
  });
  ui('fold').onclick=()=>{const main=root.querySelector('main');main.hidden=!main.hidden;};
  ui('report').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eokul-ogrenci-islem-raporu.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  document.addEventListener('change',e=>{if(e.isTrusted && state.active){stopped=true;void pause('Ekranda elle değişiklik yapıldığı için durdu.');}},true);
- (async()=>{try{const saved=(await rpc('read')).state;if(saved)state=saved;if(state.active && state.pending && Date.now()-state.pending.at>45000){state.active=false;notice='Bekleyen işlem zaman aşımına uğradı. Raporu kontrol edin.';await persist();}options();await loadBooks();readingInitialized=true;render();await tick();setInterval(tick,1200);}catch(e){notice=e.message;render();}})();
+ (async()=>{try{const saved=(await rpc('read')).state;if(saved)state=saved;if(state.active && state.pending && Date.now()-state.pending.at>45000){state.active=false;notice='Bekleyen işlem zaman aşımına uğradı. Raporu kontrol edin.';await persist();}options();await loadBooks();readingInitialized=true;render();await tick();}catch(e){notice=e.message;render();}})();
 })();
 
 

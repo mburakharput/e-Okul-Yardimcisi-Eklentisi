@@ -25,7 +25,7 @@
  const opt=(value,text)=>{const o=document.createElement('option');o.value=value;o.textContent=text;return o;};
  function groups(){ui('group').replaceChildren(opt('','Her öğrencinin kendi grubunu kullan'));for(const [key,g]of Object.entries(C.groups))ui('group').append(opt(key,g.label));}groups();
  const mode=document.createElement('select');mode.append(opt('class','Sınıf Öğretmeni Karne Görüşü'),opt('club','Sosyal Kulüp Danışman Görüşü'));mode.value=view;ui('term').parentElement.before(mode);mode.onchange=runMode;
- async function runMode(){if(busy||state.pending){mode.value=view;alert('Önce bekleyen kaydı kontrol edin.');return;}await persist();view=mode.value;location.hash=view==='club'?'oa-club':'oa-class';groups();state=(await rpc({kind:'read'})).state||{draft:{},pending:null,log:[]};if(!state.pending)state.context=context();draw();if(!state.pending)autoList();}
+ async function runMode(){if(busy||state.pending){mode.value=view;alert('Önce bekleyen kaydı kontrol edin.');return;}await persist();view=mode.value;location.hash=view==='club'?'oa-club':'oa-class';groups();state=(await rpc({kind:'read'})).state||{draft:{},pending:null,log:[]};if(!state.pending)state.context=context();draw();}
  const context=()=>JSON.stringify([view,location.pathname,[...document.querySelectorAll('select')].map(s=>[s.id||s.name,s.value]),(tableInfo()?.pupils||[]).map(p=>p.no)]);
  const key=p=>`${ui('term').value}:${p.no}`;
  const editable=e=>!!e&&!e.disabled&&!e.readOnly&&!!e.getClientRects().length;
@@ -54,6 +54,9 @@
  }
  function snapshot(){return tableInfo().pupils.flatMap(p=>p.fields.flatMap((e,t)=>e?[{no:p.no,term:t,value:e.value}]:[]));}
  function selectAvailableTerm(){if(!info)return;const first=[0,1].find(t=>info.pupils.some(p=>editable(p.fields[t])));if(first!==undefined)ui('term').value=String(first);for(const o of ui('term').options)o.disabled=!info.pupils.some(p=>editable(p.fields[Number(o.value)]));}
+ document.addEventListener("change", event => {
+  if(event.isTrusted) void watch().catch(e=>{notice=e.message;status();});
+ });
  async function watch(){
   if(state.pending){await verify();return;}
   if(busy)return;const next=tableInfo();if(next?.table!==info?.table){
@@ -100,11 +103,7 @@
   const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;for(const c of changes){const f=current.pupils.find(p=>p.no===c.no).fields[t];setter.call(f,'');f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}));delete state.draft[t+':'+c.no];}await persist();notice='Silme gönderiliyor; yeniden yüklenen kayıtlar kontrol edilecek.';status();save.click();}finally{busy=false;status();}
  }
  const eraseSelected=document.createElement('button');eraseSelected.textContent='Seçilenlerin kayıtlı görüşlerini sil';eraseSelected.onclick=run(async()=>removeSaved((info?.pupils||[]).filter(p=>state.draft[key(p)]?.selected)));const eraseAll=document.createElement('button');eraseAll.textContent='Bu dönemdeki tüm kayıtlı görüşleri sil';eraseAll.onclick=run(async()=>removeSaved(info?.pupils||[]));ui('save').after(eraseSelected,eraseAll);
- function autoList(){
-  const loaded=tableInfo();const cls=document.querySelector('#ddlSinifiSubesi');if(view==='class'){if(!cls)return;const target=[...cls.options].find(o=>/5\.\s*Sınıf\s*\/\s*D\s*Şubesi/i.test(o.textContent));if(!target)return;if(cls.value===target.value&&loaded)return;cls.value=target.value;}
-  const button=document.querySelector(view==='club'?'#btnListeleKulup':'#btnListele');if(!button||button.disabled)return;if(view==='club'){const club=document.querySelector('#ddlSosyalKulup');if(!club)return;const choices=[...club.options].filter(o=>o.value&&o.value!=='-1'&&o.value!=='0');if(choices.length===1)club.value=choices[0].value;if(!club.value||club.value==='-1'||club.value==='0')return;if(loaded)return;}
-  const k='oa:auto-remarks:'+view+':'+location.pathname;try{const last=Number(sessionStorage.getItem(k));if(Date.now()-last<3000)return;sessionStorage.setItem(k,String(Date.now()));}catch{return;}button.click();
- }
+
  ui('verify').onclick=run(async()=>{if(state.pending){await persist();location.reload();}});
  ui('fold').onclick=()=>{root.querySelector('main').hidden=!root.querySelector('main').hidden;};
  ui('report').onclick=()=>{
@@ -128,24 +127,31 @@
  const gradeHints=new Map();let gradeAbort=null;
  const gradePanel=document.createElement('details');gradePanel.id='gradeSuggestions';
  gradePanel.innerHTML=`<summary>✨ Notlara göre görüş grubu öner</summary><p>Tüm derslerin yazılı ve ders içi katılım notlarını ayrı değerlendirir. Boş notlar sıfır sayılmaz. Bu hesap resmî ağırlıklı dönem ortalaması değildir.</p><div id="gradeBands"></div><label><input id="gradeCompare" type="checkbox" checked> Yazılı ve katılım arasındaki farkı da değerlendir</label><label>Güçlü not eşiği <input id="gradeHigh" type="number" min="1" max="100" value="75"></label><label>Destek eşiği <input id="gradeLow" type="number" min="0" max="99" value="60"></label><label><input id="gradeKeep" type="checkbox" checked> Elle seçtiğim grupları ve metinleri koru</label><button id="gradeRead" type="button">Notları oku ve grupları öner</button><button id="gradeStop" type="button" disabled>Durdur</button><p>Öneriler öğrenci kartlarına gelir. Grubu değiştirebilir, görüşleri hazırlayıp kontrol ettikten sonra kaydedebilirsiniz. Notlar yalnız bu sayfada değerlendirilir.</p>`;
+ const gradePace=OAPace.selector('Öğrenci başına 15–30 sn');gradePanel.append(gradePace.label);
+ window.addEventListener('pagehide',()=>gradeAbort?.abort());
  ui('groupLabel').before(gradePanel);
  let gradeConfig=RemarksGrades.settings();
  function renderGradeBands(){ui('gradeBands').replaceChildren();for(let i=0;i<5;i++){const row=document.createElement('label');row.append(`${i?gradeConfig.bounds[i-1]:0} – `);if(i<4){const bound=document.createElement('input');bound.type='number';bound.min='1';bound.max='99';bound.value=gradeConfig.bounds[i];bound.dataset.bound=String(i);bound.style.width='65px';row.append(bound);}else row.append('100');row.append(i<4?' altındaki puanlar':' dahil');const select=document.createElement('select');select.dataset.band=String(i);for(const [k,g] of Object.entries(RemarksCore.groups))if(!['conduct','participation','examSupport'].includes(k))select.append(opt(k,g.label));select.value=gradeConfig.groups[i];row.append(select);ui('gradeBands').append(row);}}
  renderGradeBands();
  function gradeSettings(){return RemarksGrades.settings({bounds:[...ui('gradeBands').querySelectorAll('[data-bound]')].map(e=>Number(e.value)),groups:[...ui('gradeBands').querySelectorAll('[data-band]')].map(e=>e.value),compare:ui('gradeCompare').checked,high:Number(ui('gradeHigh').value),low:Number(ui('gradeLow').value)});}
- gradePanel.addEventListener('change',()=>{try{gradeConfig=gradeSettings();void OAWebExt.storage.local.set({'oa:remarks-grade-settings':gradeConfig});}catch(e){notice=e.message;status();}});
+ gradePanel.addEventListener('change',event=>{if(event.target===gradePace.input)return;try{gradeConfig=gradeSettings();void OAWebExt.storage.local.set({'oa:remarks-grade-settings':gradeConfig});}catch(e){notice=e.message;status();}});
  ui('gradeStop').onclick=()=>gradeAbort?.abort();
  ui('gradeRead').onclick=run(async()=>{
   if(view!=='class'||busy||state.pending)throw Error('Önce sınıf öğretmeni görüş ekranını ve öğrenci listesini açın.');
   if(!info)throw Error('Önce öğrencileri listeleyin.');const config=gradeSettings(),ctx=context(),term=Number(ui('term').value)+1;
   const cls=document.querySelector('#ddlSinifiSubesi'),year=document.querySelector('select[id*=ddlHizliOgretimYili]');
   if(!cls||!year)throw Error('Sınıf veya öğretim yılı okunamadı.');
-  const pupils=[...info.pupils];gradeAbort=new AbortController();busy=true;ui('gradeRead').disabled=true;ui('gradeStop').disabled=false;
+  const minutes=gradePace.minutes();const pupils=[...info.pupils];gradeAbort=new AbortController();busy=true;ui('gradeRead').disabled=true;ui('gradeStop').disabled=false;
   for(const e of gradePanel.querySelectorAll('input,select'))e.disabled=true;
   let assigned=0,missing=0,kept=0,processed=0;
   try{
    notice='Öğrencilerin yetkili not defteri bağlantıları okunuyor…';status();
    const records=await RemarksGradesReader.list(cls.selectedOptions[0].textContent,year.selectedOptions[0].textContent,gradeAbort.signal);
+   const eligible=pupils.filter(p=>{
+    const d=state.draft[key(p)];
+    return editable(p.fields[term-1])&&!(ui('gradeKeep').checked&&(d.manualGroup||d.text||d.group&&!d.autoGroup))&&records.filter(r=>r.no===p.no&&norm(r.name)===norm(p.name)).length===1;
+   });
+   let requested=0;
    for(const p of pupils){
     if(gradeAbort.signal.aborted)throw new DOMException('Durduruldu','AbortError');if(context()!==ctx)throw Error('Sınıf veya dönem değişti; okuma durduruldu.');
     const d=state.draft[key(p)];if(!editable(p.fields[term-1])){processed++;continue;}
@@ -154,6 +160,9 @@
     const matches=records.filter(r=>r.no===p.no&&norm(r.name)===norm(p.name));
     if(matches.length!==1){missing++;gradeHints.set(key(p),'Not defteri tek olarak eşleşmedi; grubu elle seçin.');processed++;continue;}
     try{
+     if(requested){notice='Sıradaki öğrencinin not defteri için bekleniyor.';status();if(!(await OAPace.wait(OAPace.stepDelay(minutes,eligible.length,15000,30000),gradeAbort.signal)))throw new DOMException('Durduruldu','AbortError');}
+     if(context()!==ctx)throw Error('Sınıf veya dönem değişti; okuma durduruldu.');
+     requested++;
      const courses=await RemarksGradesReader.read(matches[0],term,gradeAbort.signal);if(context()!==ctx)throw Error('Sınıf veya dönem değişti; okuma durduruldu.');
      const suggestion=RemarksGrades.suggest(courses,config);
      const format=n=>n===null?'eksik':n.toFixed(1);
@@ -168,6 +177,6 @@
  });
  void OAWebExt.storage.local.get('oa:remarks-grade-settings').then(result=>{if(result['oa:remarks-grade-settings']){gradeConfig=RemarksGrades.settings(result['oa:remarks-grade-settings']);renderGradeBands();ui('gradeCompare').checked=gradeConfig.compare;ui('gradeHigh').value=gradeConfig.high;ui('gradeLow').value=gradeConfig.low;}}).catch(()=>{});
 
- (async()=>{try{const saved=(await rpc({kind:'read'})).state;if(saved)state=saved;const ctx=context();if(state.context!==ctx&&!state.pending)state={draft:{},pending:null,log:state.log||[],context:ctx};info=tableInfo();selectAvailableTerm();notice='Öğrencileri ve uygun görüş gruplarını seçin.';draw();await verify();if(!state.pending)autoList();setInterval(()=>void watch().catch(e=>{notice=e.message;status();}),1500);}catch(e){notice=e.message;status();}})();
+ (async()=>{try{const saved=(await rpc({kind:'read'})).state;if(saved)state=saved;const ctx=context();if(state.context!==ctx&&!state.pending)state={draft:{},pending:null,log:state.log||[],context:ctx};info=tableInfo();selectAvailableTerm();notice='Öğrencileri ve uygun görüş gruplarını seçin.';draw();await verify();}catch(e){notice=e.message;status();}})();
 })();
 

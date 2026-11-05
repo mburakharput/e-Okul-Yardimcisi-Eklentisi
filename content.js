@@ -35,10 +35,9 @@
   credit.textContent = 'by MBH';
   credit.style.cssText = 'text-align:right;padding:4px 12px 8px;color:#71808b;font:11px system-ui';
   shadow.querySelector('section').append(credit);
-  let state, busy = false, halted = false, departing = false, notice = "", lastCheck = "", nextTick;
-  window.addEventListener("pagehide",()=>{departing=true;clearTimeout(nextTick);});
+  let state, busy = false, halted = false, departing = false, notice = "", lastCheck = "";
+  window.addEventListener("pagehide",()=>{departing=true;});
   window.addEventListener("pageshow",()=>{departing=false;});
-  const scheduleTick = () => {clearTimeout(nextTick);nextTick=setTimeout(()=>void tick(),80);};
   const catalog = BOOK_DATA.kitaplar.filter(b => !b.cilt_secimi_gerekli);
   const graded = catalog.some(b => b.sinif);
   const groupNames = {"temel-7-12":"100 Temel Eser · 7–12 yaş", "temel-12plus":"100 Temel Eser · 12+", "diger-7-12":"Diğer kitaplar · 7–12 yaş", "diger-12plus":"Diğer kitaplar · 12+"};
@@ -138,7 +137,7 @@
     f.title.value="";f.pages.value="";
     if(state.index>=state.books.length)state.active=false;
     notice=state.active?"Bu kitap inceleme listesine ayrıldı; diğer kitaplarla devam ediliyor.":"Liste tamamlandı. Eklenemeyen kitapları incele bölümünü açın.";
-    await persist();render();scheduleTick();
+    await persist();render();void tick();
   }
   function renderReview(){
     const items=state.failures||[];ui("review").hidden=!items.length;
@@ -260,15 +259,13 @@
       return {bridge: BRIDGE, ok: true, prepared: true, count: books.length, classKey};
     } finally {busy = false;}
   }
-  OAWebExt.runtime.onMessage.addListener((message, sender, reply) => {
-    if (message?.bridge !== BRIDGE || sender.id !== OAWebExt.runtime.id || sender.tab) return;
-    receiveAssistant(message).then(reply).catch(error => reply({bridge: BRIDGE, ok: false, error: error.message}));
-    return true;
-  });
 
   async function pause(message) {state.active = false; notice = message; await persist(); render();}
-  async function tick() {
-    if (departing || !state || busy || (!state.active && !state.pending) || (halted && !state.pending)) return;
+  const pace = OAPace.selector();
+  ui("all").before(pace.label);
+  const tick = OAActiveTask(step, () => state?.active, 500);
+  async function step() {
+    if (!state || busy || (!state.active && !state.pending) || (halted && !state.pending)) return;
     busy = true;
     try {
       if (context() !== state.context) {
@@ -284,20 +281,23 @@
           state.index++; state.pending = null; state.tested = true; state.beat = Date.now();
           if (state.mode === "one" || state.index >= state.books.length) state.active = false;
           notice = state.index >= state.books.length ? "Liste tamamlandı. Raporu indirebilirsiniz." : state.active ? "Kayıt doğrulandı. Sıradaki kitap hazırlanıyor…" : "Kayıt doğrulandı. Kalanları yükleyebilirsiniz.";
-          await persist(); render(); scheduleTick(); return;
+          await persist(); render(); return;
         }
         if (state.active && Date.now() - state.pending.time > 45000) {await deferBook("Kayıt sonucu doğrulanamadı; yeniden göndermeden e-Okul listesini kontrol edin.",true);return;}
         return;
       }
-      const {save} = readiness();
+      if (state.pace && Date.now() > state.pace.endsAt) throw Error("İşlem süresi doldu.");
       if (state.index >= state.books.length) {await pause("Liste tamamlandı."); return;}
+      const wait = OAPace.remaining(state.pace);
+      if (wait) {notice = "Sıradaki kitap için bekleniyor.";render();return wait;}
+      const {save} = readiness();
       if (f.title.value.trim() || f.pages.value.trim()) throw Error("Giriş alanlarında mevcut bilgi var. Kaydedin veya alanları temizleyip tekrar başlayın.");
       const book = state.books[state.index];
       if (table.rows.some(cells => C.titleKey(cells[table.title]) === C.titleKey(book.kitap_adi))) {
         state.log.push({...book, sonuc: "Aynı ad listede mevcut; atlandı", zaman: new Date().toISOString()});
         state.index++; state.beat = Date.now(); notice = `Listede mevcut, atlandı: ${book.kitap_adi}`;
         if (state.index >= state.books.length) {state.active = false; notice = "Liste tamamlandı. Raporu indirebilirsiniz.";}
-        await persist(); render(); scheduleTick(); return;
+        await persist(); render(); return;
       }
       const targetType = C.bookType(book);
       const groupOption=[...f.group.options].find(o=>C.norm(o.textContent)==="çocuk kitapları");
@@ -312,26 +312,32 @@
           if(Date.now()-state.prepareSince<5000)return;
           await deferBook("Gerekli kitap grubu veya tür seçeneği bulunamadı.");return;
         }
+        const navigation = OAPace.claimNavigation("library");
+        if (navigation) return navigation;
         state.beat = Date.now();
         await persist();
         if (!state.active || halted || context() !== state.context) return;
         select.value = value;
+        OAPace.recordNavigation("library");
         select.dispatchEvent(new Event("change", {bubbles: true}));
         notice = "Sonraki kitap için grup ve tür hazırlanıyor…";
         render(); return; // Allow dependent options and ASP.NET postback to finish.
       }
       state.prepareSince = null;
       if (f.title.maxLength > 0 && book.kitap_adi.length > f.title.maxLength) {await deferBook("Kitap adı e-Okul alanının sınırını aşıyor.");return;}
+      const navigation = OAPace.claimNavigation("library");
+      if (navigation) return navigation;
       f.title.value = book.kitap_adi; f.pages.value = String(book.sayfa_sayisi);
       for (const e of [f.title, f.pages]) {e.dispatchEvent(new Event("input", {bubbles: true})); e.dispatchEvent(new Event("change", {bubbles: true}));}
       if (f.title.value !== book.kitap_adi || f.pages.value !== String(book.sayfa_sayisi)) throw Error("Giriş alanları doldurulamadı.");
+      OAPace.mark(state.pace);
       state.pending = {book, before: C.matchingRows(table.rows, book, table.title, table.pages), time: Date.now()};
       state.beat = Date.now(); notice = "";
       await persist(); // Commit the uncertain operation before any irreversible click.
       if (!state.active || halted) {render(); return;}
       if (context() !== state.context) throw Error("Sınıf değişti; kayıt gönderilmedi.");
       assertAssistantClass();
-      save.click(); render();
+      OAPace.recordNavigation("library");save.click(); render();
     } catch (error) {
       state.active = false; notice = error.message;
       try {await persist();} catch {} render();
@@ -351,12 +357,13 @@
       }
       state.prepareSince = null;
       if (state.context && state.context !== context()) throw Error("Bu işlem başka sınıfta başladı. O sınıfa dönün veya raporu indirip hazır listeyi yeniden başlatın.");
+      state.pace = OAPace.schedule(pace.minutes(), mode === "one" ? 1 : Math.max(1,state.books.length-state.index));
       state.context = context(); state.active = true; state.mode = mode; state.beat = Date.now(); halted = false; notice = "";
       await persist(); render(); await tick();
     } catch (error) {state.active = false; notice = error.message; render();}
   }
   ui("all").onclick = () => start("all");
-  ui("stop").onclick = () => {halted = true; pause("Durduruldu. Gönderilmiş bir kayıt varsa sonucu e-Okul'dan kontrol edin.").catch(e => {notice = e.message; render();});};
+  ui("stop").onclick = () => {halted = true; tick.cancelPending(); pause("Durduruldu. Gönderilmiş bir kayıt varsa sonucu e-Okul'dan kontrol edin.").catch(e => {notice = e.message; render();});};
   ui("collapse").onclick = () => {const main = shadow.querySelector("main"); main.hidden = !main.hidden; ui("collapse").textContent = main.hidden ? "+" : "−";};
   async function chooseSelection(group, grade = null) {
     if (busy || state.active || state.pending) return;
@@ -458,13 +465,11 @@
       notice = state.statusMessage || "";
       // Migrate the remaining queue without changing progress or the pending journal.
       state.books = C.validate(state.books);
-      if (state.active && (Date.now() - state.beat > 60000 || state.context !== context())) {
+      if (state.active && (Date.now() - Math.max(state.beat, state.pace?.nextAt || 0) > 60000 || state.context !== context())) {
         state.active = false; notice = "Önceki işlem duraklatıldı. Sınıfı ve varsa belirsiz kaydı kontrol edin."; await persist();
       }
       render();
-      const liveForm=fields().title.closest("form");
-      if(liveForm)new MutationObserver(scheduleTick).observe(liveForm,{childList:true,subtree:true,characterData:true});
-      setInterval(tick, 500); await tick();
+      await tick();
     } catch (error) {ui("status").textContent = error.message;}
   })();
 })();
