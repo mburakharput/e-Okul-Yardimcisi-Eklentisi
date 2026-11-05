@@ -138,9 +138,9 @@ excelPanel.open=true;
  async function loadBooks(force=false){
   if(state.active || state.pending)return;
   if(books().length){notice=`${books().length} kitap hazır. Kitap seçebilir veya rastgele öneri hazırlayabilirsiniz.`;options();return;}
+  if(!force){notice="Kitap listesini açmak için Kitapları getir düğmesini kullanın.";return;}
   const first=roster()[0];if(!first){notice='Önce sınıfı seçip e-Okul’daki Seç düğmesine basın.';return;}
   const ctx=context();
-  if(!force && state.catalogLoad===ctx){notice='Kitap listesi açılamadı veya sınıf kitaplığı boş. Sınıf kitaplığını kontrol edin; Kitapları getir ile tekrar deneyebilirsiniz.';return;}
   state.catalogLoad=ctx;await persist();notice='Kitapları almak için ilk öğrenci açılıyor…';render();first.button.click();
  }
  function prepare(rows){
@@ -159,7 +159,8 @@ excelPanel.open=true;
  }
  function archived(){return [...(state.history || []),...(state.log.length?[{action:state.action || 'add',context:state.context,log:state.log}]:[])];}
  async function pause(message){state.active=false;notice=message;await persist();render();}
- async function tick(){
+ const tick=OAActiveTask(step,()=>state.active,1200);
+ async function step(){
   if(busy || !state.active)return;busy=true;
   try{
    if(state.assistant&&readingClass()!==state.assistant.classKey)throw Error('Kaynak sınıfla e-Okul sınıfı eşleşmiyor.');
@@ -299,7 +300,7 @@ excelPanel.open=true;
  ui('fold').onclick=()=>{const main=root.querySelector('main');main.hidden=!main.hidden;};
  ui('report').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eokul-ogrenci-islem-raporu.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
  document.addEventListener('change',e=>{if(e.isTrusted && state.active){stopped=true;void pause('Ekranda elle değişiklik yapıldığı için durdu.');}},true);
- (async()=>{try{const saved=(await rpc('read')).state;if(saved)state=saved;if(state.active && state.pending && Date.now()-state.pending.at>45000){state.active=false;notice='Bekleyen işlem zaman aşımına uğradı. Raporu kontrol edin.';await persist();}options();await loadBooks();readingInitialized=true;render();await tick();setInterval(tick,1200);}catch(e){notice=e.message;render();}})();
+ (async()=>{try{const saved=(await rpc('read')).state;if(saved)state=saved;if(state.active && state.pending && Date.now()-state.pending.at>45000){state.active=false;notice='Bekleyen işlem zaman aşımına uğradı. Raporu kontrol edin.';await persist();}options();await loadBooks();readingInitialized=true;render();await tick();}catch(e){notice=e.message;render();}})();
 })();
 
 

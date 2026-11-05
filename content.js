@@ -35,10 +35,9 @@
   credit.textContent = 'by MBH';
   credit.style.cssText = 'text-align:right;padding:4px 12px 8px;color:#71808b;font:11px system-ui';
   shadow.querySelector('section').append(credit);
-  let state, busy = false, halted = false, departing = false, notice = "", lastCheck = "", nextTick;
-  window.addEventListener("pagehide",()=>{departing=true;clearTimeout(nextTick);});
+  let state, busy = false, halted = false, departing = false, notice = "", lastCheck = "";
+  window.addEventListener("pagehide",()=>{departing=true;});
   window.addEventListener("pageshow",()=>{departing=false;});
-  const scheduleTick = () => {clearTimeout(nextTick);nextTick=setTimeout(()=>void tick(),80);};
   const catalog = BOOK_DATA.kitaplar.filter(b => !b.cilt_secimi_gerekli);
   const graded = catalog.some(b => b.sinif);
   const groupNames = {"temel-7-12":"100 Temel Eser · 7–12 yaş", "temel-12plus":"100 Temel Eser · 12+", "diger-7-12":"Diğer kitaplar · 7–12 yaş", "diger-12plus":"Diğer kitaplar · 12+"};
@@ -138,7 +137,7 @@
     f.title.value="";f.pages.value="";
     if(state.index>=state.books.length)state.active=false;
     notice=state.active?"Bu kitap inceleme listesine ayrıldı; diğer kitaplarla devam ediliyor.":"Liste tamamlandı. Eklenemeyen kitapları incele bölümünü açın.";
-    await persist();render();scheduleTick();
+    await persist();render();void tick();
   }
   function renderReview(){
     const items=state.failures||[];ui("review").hidden=!items.length;
@@ -267,8 +266,9 @@
   });
 
   async function pause(message) {state.active = false; notice = message; await persist(); render();}
-  async function tick() {
-    if (departing || !state || busy || (!state.active && !state.pending) || (halted && !state.pending)) return;
+  const tick = OAActiveTask(step, () => state?.active, 500);
+  async function step() {
+    if (!state || busy || (!state.active && !state.pending) || (halted && !state.pending)) return;
     busy = true;
     try {
       if (context() !== state.context) {
@@ -284,7 +284,7 @@
           state.index++; state.pending = null; state.tested = true; state.beat = Date.now();
           if (state.mode === "one" || state.index >= state.books.length) state.active = false;
           notice = state.index >= state.books.length ? "Liste tamamlandı. Raporu indirebilirsiniz." : state.active ? "Kayıt doğrulandı. Sıradaki kitap hazırlanıyor…" : "Kayıt doğrulandı. Kalanları yükleyebilirsiniz.";
-          await persist(); render(); scheduleTick(); return;
+          await persist(); render(); return;
         }
         if (state.active && Date.now() - state.pending.time > 45000) {await deferBook("Kayıt sonucu doğrulanamadı; yeniden göndermeden e-Okul listesini kontrol edin.",true);return;}
         return;
@@ -297,7 +297,7 @@
         state.log.push({...book, sonuc: "Aynı ad listede mevcut; atlandı", zaman: new Date().toISOString()});
         state.index++; state.beat = Date.now(); notice = `Listede mevcut, atlandı: ${book.kitap_adi}`;
         if (state.index >= state.books.length) {state.active = false; notice = "Liste tamamlandı. Raporu indirebilirsiniz.";}
-        await persist(); render(); scheduleTick(); return;
+        await persist(); render(); return;
       }
       const targetType = C.bookType(book);
       const groupOption=[...f.group.options].find(o=>C.norm(o.textContent)==="çocuk kitapları");
@@ -462,9 +462,7 @@
         state.active = false; notice = "Önceki işlem duraklatıldı. Sınıfı ve varsa belirsiz kaydı kontrol edin."; await persist();
       }
       render();
-      const liveForm=fields().title.closest("form");
-      if(liveForm)new MutationObserver(scheduleTick).observe(liveForm,{childList:true,subtree:true,characterData:true});
-      setInterval(tick, 500); await tick();
+      await tick();
     } catch (error) {ui("status").textContent = error.message;}
   })();
 })();

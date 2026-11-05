@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Öğretmen Asistanı e-Okul Yardımcısı",
-  "version": "2.12.6",
+  "version": "2.12.7",
   "description": "Not, sınav/proje tarihleri, kitaplık, okuma ve karne görüşleri için ortak yardımcı.",
   "permissions": [
-    "storage",
-    "webNavigation",
-    "scripting"
+    "activeTab",
+    "scripting",
+    "storage"
   ],
   "background": {
     "service_worker": "background.js"
@@ -20,81 +20,6 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     }
-  },
-  "content_scripts": [
-    {
-      "matches": [
-        "https://e-okul.meb.gov.tr/*"
-      ],
-      "js": [
-        "runtime-compat.js",
-        "history.js",
-        "books.js",
-        "core.js",
-        "vendor/fflate.min.js",
-        "vendor/xlsx.full.min.js",
-        "vendor/pdf.worker.min.js",
-        "vendor/pdf.min.js",
-        "book-import.js",
-        "menu-data.js",
-        "content.js",
-        "students.js",
-        "student-inspect.js",
-        "remarks-core.js",
-        "remarks-grades.js",
-        "remarks-grades-reader.js",
-        "remarks.js",
-        "activity-core.js",
-        "activity.js",
-        "sync-core.js",
-        "sync.js",
-        "reading-pull.js",
-        "date-batch.js",
-        "library-delete.js",
-        "guidance-class.js",
-        "behavior.js",
-        "social-emotional.js",
-        "social-events-core.js",
-        "social-events.js",
-        "class-list-export.js",
-        "class-list.js",
-        "panel-shell.js",
-        "photo-core.js",
-        "photo-jpeg.js",
-        "photo-export.js",
-        "photo-prepare.js",
-        "photo-upload.js",
-        "photo-preview.js",
-        "panel-menu.js"
-      ],
-      "run_at": "document_idle",
-      "all_frames": true
-    },
-    {
-      "matches": [
-        "http://localhost/*",
-        "http://127.0.0.1/*",
-        "https://ogretmen-asistani-ochre.vercel.app/*"
-      ],
-      "js": [
-        "runtime-compat.js",
-        "app-bridge.js"
-      ],
-      "run_at": "document_idle"
-    }
-  ],
-  "host_permissions": [
-    "https://e-okul.meb.gov.tr/*",
-    "http://localhost/*",
-    "http://127.0.0.1/*",
-    "https://ogretmen-asistani-ochre.vercel.app/*"
-  ],
-  "externally_connectable": {
-    "matches": [
-      "http://localhost/*",
-      "http://127.0.0.1/*",
-      "https://ogretmen-asistani-ochre.vercel.app/*"
-    ]
   },
   "icons": {
     "16": "icons/icon16.png",
@@ -117,5 +42,6 @@
         "photo-mask.mjs"
       ]
     }
-  ]
+  ],
+  "minimum_chrome_version": "106"
 }

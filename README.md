@@ -1,19 +1,13 @@
 # Öğretmen Asistanı e-Okul Yardımcısı
 
-Özgün e-Okul eklentisinin ayrı çalışma deposu. Sürüm: **2.12.6**.
+## Paneli açma
 
-Öğretmen Asistanı uygulaması bu eklentinin kaynaklarını ve eski kurulum paketlerini artık kendi deposunda tutmaz.
+Geliştirme sürümünü denemek için kaynak klasörünü Edge veya Chrome'un uzantılar ekranından yükleyin. Eski ZIP paketleri önceki sürümleri içerir.
 
-## Kurulum
+e-Okul'da oturum açın ve işlem yapacağınız sekmeyi seçin. Araç çubuğundaki eklenti simgesine, ardından **Bu ekranda paneli aç / devam et** düğmesine basın. Menü kısayolları ilgili e-Okul ekranına yönlendirir. Yeni belge açıldığında, örneğin e-Okul listeleme veya kayıt sonrası sayfayı yeniden yüklediğinde, paneli tekrar açın. Toplu işlemler yeni belgeye geçince bekler. Devam etmeden önce e-Okul'daki son işlem sonucunu kontrol edin.
 
-`ogretmen-asistani-e-okul-yardimcisi-2.12.6.zip` tam kaynak paketidir; vendor kitaplıkları ve simgeler dahildir. Paketi açıp Edge uzantıları bölümünden açılan klasörü yükleyin. Mevcut kurulumda dosyaları güncelledikten sonra uzantıyı, uygulama sayfasını ve e-Okul sayfasını yeniden yükleyin.
+Eklenti yalnızca seçili e-Okul sekmesine geçici erişim ister. Öğretmen Asistanı web uygulamasının doğrudan e-Okul bağlantısı kaldırıldı. Panelde mevcut olan yerel dosya içe ve dışa aktarma seçeneklerini kullanabilirsiniz.
 
-## Öğrenci listesini alma
+## Geçici veriler
 
-Uygulamada ilgili 5. sınıf öğrenci listesinde **e-Okul’dan güncelle** seçilir. Tek açık e-Okul sekmesinde şube ve Türkçe dersi seçilir, öğrenci listesi açılır ve uygulamaya önizleme olarak alınır. Yeni öğrenci kayıtları ayrıca onaylanır. Bu işlem e-Okul notlarını kaydetmez.
-
-Öğretim yılı ve şube eşleşmesi zorunludur. Kaydedilmemiş not değişiklikleri varsa gezinme durur. Oturum veya güvenlik kodu gerekiyorsa kullanıcı tamamlar.
-
-Sürekli devamsız grubu öğrenci numarası aralığından türetilmez; uygulamada öğretmenin seçtiği öğrencilerle yönetilir.
-
-Mevcut not, tarih, kitaplık, okuma, görüş ve fotoğraf araçları korunmuştur. Üçüncü taraf lisansları vendor klasöründe bulunur.
+İlk panel açılışında eski eklenti işlem kuyrukları ve eklentinin e-Okul kökeninde tuttuğu eski fotoğraf taslakları temizlenir. Açık bir eski sekme fotoğraf veritabanını kilitliyorsa sekmeyi kapatıp yeniden deneyin. Fotoğraf taslakları artık panel belleğinde tutulur. Yeni işlem kuyrukları tarayıcı oturumuyla sınırlıdır ve son yazmadan 30 dakika sonra kullanılamaz. Süresi dolan kuyruklar sonraki panel açılışında silinir. Eklenti ayarları ve kullanıcıya gösterilen işlem geçmişi korunur.

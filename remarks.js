@@ -25,7 +25,7 @@
  const opt=(value,text)=>{const o=document.createElement('option');o.value=value;o.textContent=text;return o;};
  function groups(){ui('group').replaceChildren(opt('','Her öğrencinin kendi grubunu kullan'));for(const [key,g]of Object.entries(C.groups))ui('group').append(opt(key,g.label));}groups();
  const mode=document.createElement('select');mode.append(opt('class','Sınıf Öğretmeni Karne Görüşü'),opt('club','Sosyal Kulüp Danışman Görüşü'));mode.value=view;ui('term').parentElement.before(mode);mode.onchange=runMode;
- async function runMode(){if(busy||state.pending){mode.value=view;alert('Önce bekleyen kaydı kontrol edin.');return;}await persist();view=mode.value;location.hash=view==='club'?'oa-club':'oa-class';groups();state=(await rpc({kind:'read'})).state||{draft:{},pending:null,log:[]};if(!state.pending)state.context=context();draw();if(!state.pending)autoList();}
+ async function runMode(){if(busy||state.pending){mode.value=view;alert('Önce bekleyen kaydı kontrol edin.');return;}await persist();view=mode.value;location.hash=view==='club'?'oa-club':'oa-class';groups();state=(await rpc({kind:'read'})).state||{draft:{},pending:null,log:[]};if(!state.pending)state.context=context();draw();}
  const context=()=>JSON.stringify([view,location.pathname,[...document.querySelectorAll('select')].map(s=>[s.id||s.name,s.value]),(tableInfo()?.pupils||[]).map(p=>p.no)]);
  const key=p=>`${ui('term').value}:${p.no}`;
  const editable=e=>!!e&&!e.disabled&&!e.readOnly&&!!e.getClientRects().length;
@@ -54,6 +54,9 @@
  }
  function snapshot(){return tableInfo().pupils.flatMap(p=>p.fields.flatMap((e,t)=>e?[{no:p.no,term:t,value:e.value}]:[]));}
  function selectAvailableTerm(){if(!info)return;const first=[0,1].find(t=>info.pupils.some(p=>editable(p.fields[t])));if(first!==undefined)ui('term').value=String(first);for(const o of ui('term').options)o.disabled=!info.pupils.some(p=>editable(p.fields[Number(o.value)]));}
+ document.addEventListener("change", event => {
+  if(event.isTrusted) void watch().catch(e=>{notice=e.message;status();});
+ });
  async function watch(){
   if(state.pending){await verify();return;}
   if(busy)return;const next=tableInfo();if(next?.table!==info?.table){
@@ -100,11 +103,7 @@
   const setter=Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set;for(const c of changes){const f=current.pupils.find(p=>p.no===c.no).fields[t];setter.call(f,'');f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}));delete state.draft[t+':'+c.no];}await persist();notice='Silme gönderiliyor; yeniden yüklenen kayıtlar kontrol edilecek.';status();save.click();}finally{busy=false;status();}
  }
  const eraseSelected=document.createElement('button');eraseSelected.textContent='Seçilenlerin kayıtlı görüşlerini sil';eraseSelected.onclick=run(async()=>removeSaved((info?.pupils||[]).filter(p=>state.draft[key(p)]?.selected)));const eraseAll=document.createElement('button');eraseAll.textContent='Bu dönemdeki tüm kayıtlı görüşleri sil';eraseAll.onclick=run(async()=>removeSaved(info?.pupils||[]));ui('save').after(eraseSelected,eraseAll);
- function autoList(){
-  const loaded=tableInfo();const cls=document.querySelector('#ddlSinifiSubesi');if(view==='class'){if(!cls)return;const target=[...cls.options].find(o=>/5\.\s*Sınıf\s*\/\s*D\s*Şubesi/i.test(o.textContent));if(!target)return;if(cls.value===target.value&&loaded)return;cls.value=target.value;}
-  const button=document.querySelector(view==='club'?'#btnListeleKulup':'#btnListele');if(!button||button.disabled)return;if(view==='club'){const club=document.querySelector('#ddlSosyalKulup');if(!club)return;const choices=[...club.options].filter(o=>o.value&&o.value!=='-1'&&o.value!=='0');if(choices.length===1)club.value=choices[0].value;if(!club.value||club.value==='-1'||club.value==='0')return;if(loaded)return;}
-  const k='oa:auto-remarks:'+view+':'+location.pathname;try{const last=Number(sessionStorage.getItem(k));if(Date.now()-last<3000)return;sessionStorage.setItem(k,String(Date.now()));}catch{return;}button.click();
- }
+
  ui('verify').onclick=run(async()=>{if(state.pending){await persist();location.reload();}});
  ui('fold').onclick=()=>{root.querySelector('main').hidden=!root.querySelector('main').hidden;};
  ui('report').onclick=()=>{
@@ -168,6 +167,6 @@
  });
  void OAWebExt.storage.local.get('oa:remarks-grade-settings').then(result=>{if(result['oa:remarks-grade-settings']){gradeConfig=RemarksGrades.settings(result['oa:remarks-grade-settings']);renderGradeBands();ui('gradeCompare').checked=gradeConfig.compare;ui('gradeHigh').value=gradeConfig.high;ui('gradeLow').value=gradeConfig.low;}}).catch(()=>{});
 
- (async()=>{try{const saved=(await rpc({kind:'read'})).state;if(saved)state=saved;const ctx=context();if(state.context!==ctx&&!state.pending)state={draft:{},pending:null,log:state.log||[],context:ctx};info=tableInfo();selectAvailableTerm();notice='Öğrencileri ve uygun görüş gruplarını seçin.';draw();await verify();if(!state.pending)autoList();setInterval(()=>void watch().catch(e=>{notice=e.message;status();}),1500);}catch(e){notice=e.message;status();}})();
+ (async()=>{try{const saved=(await rpc({kind:'read'})).state;if(saved)state=saved;const ctx=context();if(state.context!==ctx&&!state.pending)state={draft:{},pending:null,log:state.log||[],context:ctx};info=tableInfo();selectAvailableTerm();notice='Öğrencileri ve uygun görüş gruplarını seçin.';draw();await verify();}catch(e){notice=e.message;status();}})();
 })();
 
