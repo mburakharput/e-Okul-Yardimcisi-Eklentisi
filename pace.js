@@ -49,7 +49,28 @@
     if (pace) pace.nextAt = Date.now() + pace.gap;
   }
 
-  const api = {selector, interval, wait, schedule, remaining, mark};
+  let requestTail = Promise.resolve();
+  let nextRequestAt = 0;
+  const documentLifetime = new AbortController();
+  root.addEventListener?.('pagehide', () => documentLifetime.abort(), {once: true});
+
+  function request(send, signal = documentLifetime.signal) {
+    const task = requestTail.then(async () => {
+      const ready = await wait(Math.max(0, nextRequestAt - Date.now()), signal);
+      if (!ready || signal.aborted || documentLifetime.signal.aborted) {
+        throw new DOMException('İşlem durduruldu.', 'AbortError');
+      }
+      try {
+        return await send();
+      } finally {
+        nextRequestAt = Date.now() + 3000 + Math.floor(Math.random() * 4001);
+      }
+    });
+    requestTail = task.catch(() => {});
+    return task;
+  }
+
+  const api = {selector, interval, wait, schedule, remaining, mark, request};
   root.OAPace = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);

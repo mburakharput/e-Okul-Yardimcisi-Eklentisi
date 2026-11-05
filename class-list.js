@@ -5,12 +5,15 @@ let available = [], busy = false, controller = null;
 const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
 const normalize = s => clean(s).toLocaleLowerCase('tr-TR');
 const escapeHTML = s => String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function readPage(options = {}) {
-  const r = await fetch(endpoint, {credentials:'include', signal:controller?.signal, ...options});
+function readPage(options = {}) {
+ const signal = options.signal ?? controller?.signal;
+ return OAPace.request(async () => {
+  const r = await fetch(endpoint, {credentials:'include', ...options, signal});
   if (!r.ok || new URL(r.url).pathname.toLowerCase() !== endpoint.toLowerCase()) throw Error('e-Okul oturumu veya erişim doğrulanamadı. e-Okul’a yeniden giriş yapın.');
   const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
   if (!doc.querySelector('#ddlSinifSube') || !doc.querySelector('#Form1')) throw Error('Sınıf ekranına erişilemiyor. Yetkili e-Okul oturumunu kontrol edin.');
   return doc;
+ }, signal);
 }
 function parseStudents(doc, cls, includeTC) {
   const selected=doc.querySelector('#ddlSinifSube');
