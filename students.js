@@ -97,10 +97,6 @@ const excelPanel=assistantPanel.nextElementSibling;
   }catch(e){state=previous;ui('operation').value=operation;try{await persist();}catch{}throw e;}
   finally{busy=false;bridgeImporting=false;}
  }
- OAWebExt.runtime.onMessage.addListener((m,sender,reply)=>{
-  if(m?.bridge!==READING_BRIDGE||sender.id!==OAWebExt.runtime.id||sender.tab)return;
-  readingReceive(m).then(reply).catch(e=>reply({bridge:READING_BRIDGE,ok:false,error:e.message}));return true;
- });
 
  function render(){
   const clearing=state.action==='clear',removing=state.action==='remove'||clearing;ui('operation').value=clearing?'clear':removing?'remove':'add';ui('removePanel').hidden=!removing||clearing;ui('clearPanel').hidden=!clearing;randomPanel.hidden=removing;

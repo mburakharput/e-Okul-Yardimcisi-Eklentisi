@@ -259,11 +259,6 @@
       return {bridge: BRIDGE, ok: true, prepared: true, count: books.length, classKey};
     } finally {busy = false;}
   }
-  OAWebExt.runtime.onMessage.addListener((message, sender, reply) => {
-    if (message?.bridge !== BRIDGE || sender.id !== OAWebExt.runtime.id || sender.tab) return;
-    receiveAssistant(message).then(reply).catch(error => reply({bridge: BRIDGE, ok: false, error: error.message}));
-    return true;
-  });
 
   async function pause(message) {state.active = false; notice = message; await persist(); render();}
   const tick = OAActiveTask(step, () => state?.active, 500);
