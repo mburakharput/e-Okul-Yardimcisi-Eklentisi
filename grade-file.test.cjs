@@ -12,7 +12,19 @@ function mount() {
     append(...children) { this.children.push(...children); },
     setAttribute() {}
   });
+  let workbook;
+  const XLSX = {
+    read: () => workbook,
+    writeFile: file => {workbook = file;},
+    utils: {
+      sheet_to_json: sheet => sheet,
+      book_new: () => ({Sheets: {}}),
+      aoa_to_sheet: rows => rows,
+      book_append_sheet: (file, sheet, name) => {file.Sheets[name] = sheet;}
+    }
+  };
   const sandbox = vm.createContext({
+    XLSX,
     OASync, AbortController, window: {addEventListener() {}}, document: {createElement}
   });
   vm.runInContext(fs.readFileSync(require.resolve('./pace'), 'utf8'), sandbox);
@@ -23,7 +35,7 @@ function mount() {
   const rows = fields.map((field, index) => ({no: String(index + 1), fields: {written1: field}}));
   const host = createElement();
   sandbox.OAMountGradeFile(host, () => screen, () => rows);
-  const [, file, pace, , , status, start] = host.children[0].children;
+  const [, file, pace, , , status, start, , download] = host.children[0].children;
   pace.children[1].value = '30';
   async function load(overrides = {}) {
     file.files = [{size: 128, text: async () => JSON.stringify({
@@ -32,7 +44,11 @@ function mount() {
     })}];
     await file.onchange();
   }
-  return {screen, fields, delays, status, start, load};
+  async function loadExcel() {
+    file.files = [{name: 'notlar.xlsx', size: 128, arrayBuffer: async () => new ArrayBuffer(0)}];
+    await file.onchange();
+  }
+  return {screen, fields, delays, status, start, load, loadExcel, download, workbook: () => workbook};
 }
 
 test('local grade file previews and fills students separately without submitting', async () => {
@@ -54,4 +70,22 @@ test('file and active screen must match and stale previews cannot write', async 
   await start.onclick();
   assert.deepEqual(fields.map(field => field.value), ['', '']);
   assert.match(status.textContent, /Ekran değişti/);
+});
+
+test('Excel export and import share a format and preserve screen matching', async () => {
+  const {fields, download, workbook, loadExcel, start, status} = mount();
+  download.onclick();
+  const {Bilgiler, Notlar} = workbook().Sheets;
+  assert.deepEqual(Array.from(Notlar[0]), ['Okul No', 'written1']);
+  Notlar[1][1] = 83;
+  Notlar[2][1] = 92;
+  Bilgiler[1][0] = '5-b';
+  await loadExcel();
+  assert.equal(start.disabled, true);
+  assert.match(status.textContent, /eşleşmeli/);
+  Bilgiler[1][0] = '5-a';
+  await loadExcel();
+  assert.equal(start.disabled, false);
+  await start.onclick();
+  assert.deepEqual(fields.map(field => field.value), ['83', '92']);
 });

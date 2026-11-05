@@ -29,10 +29,10 @@
  const host=document.createElement('div');host.id='eokul-students';host.style.cssText='position:fixed;right:14px;bottom:14px;width:370px;max-width:94vw;z-index:2147483647';
  const root=host.attachShadow({mode:'closed'});globalThis.OAPanelRoot=root;
  root.innerHTML=`<style>:host{all:initial}*{box-sizing:border-box}section{font:14px/1.5 system-ui;color:#173047;background:white;border:1px solid #b9ccd9;border-radius:12px;box-shadow:0 6px 30px #17304733}header{padding:12px;background:#173d56;color:white;border-radius:12px 12px 0 0;display:flex;justify-content:space-between}main{padding:12px;max-height:70vh;overflow:auto}button,select,textarea{font:inherit}button{cursor:pointer;padding:8px;border:1px solid #bacbd8;border-radius:6px;background:#eef4f8;color:#173047;margin:3px}button:disabled{opacity:.4}select,textarea{width:100%}textarea{height:95px}#people{max-height:130px;overflow:auto}label{display:block;margin:5px 0}#status{background:#edf5f6;padding:8px;white-space:pre-wrap}details{margin:10px 0}ol{max-height:100px;overflow:auto;padding-left:22px}</style><section><header>Öğrenci Okuma Yardımcısı <button id="fold">−</button></header><main><p>Seçili sınıfın öğrencilerine okudukları kitapları ekler.</p><details open><summary>Kitap seç → öğrencileri seç</summary><select id="book"></select><button id="everyone">Tüm öğrencileri seç</button><button id="none">Seçimi temizle</button><div id="people"></div><button id="prepare">Seçtiklerimi listeye al</button></details><details>
-  <summary>Öğretmen Asistanı’ndan aktar</summary>
-  <p>Öğretmen Asistanı’nda oluşturulan öğrenci okuma JSON paketini seçin.</p>
-  <input id="assistantFile" type="file" accept=".json">
-  <button id="assistantImport">JSON listesini hazırla</button>
+  <summary>Yerel dosyadan öğrenci–kitap listesi</summary>
+  <p>Excel dosyasının ilk sayfasında Okul No ve Kitap Adı sütunları olmalı. Eski okuma JSON dosyaları da açılabilir.</p>
+  <input id="assistantFile" type="file" accept=".xlsx,.json">
+  <button id="assistantImport">Dosyadan listeyi hazırla</button>
 </details><details><summary>Excel’den öğrenci–kitap listesi yapıştır</summary><p>İki sütunu kopyalayın: <b>Okul No</b> ve <b>Kitap Adı</b>. Her satıra bir kitap. Aynı öğrenci birden fazla satırda olabilir.</p><textarea id="mapping" placeholder="Okul No&#9;Kitap Adı"></textarea><button id="import">Listeyi hazırla</button></details><p id="status"></p><ol id="preview"></ol><label><input type="checkbox" id="confirm"> Sınıfı ve listedeki öğrenci–kitap eşleşmelerini kontrol ettim.</label><button id="one">Bir öğrenciyi dene</button><button id="all">Kalanları kaydet</button><button id="stop">Durdur</button><button id="report">İşlem raporu indir</button><p><small>Liste dışındaki işaretler korunur. Belirsiz kayıt yeniden gönderilmez. Çalışırken bu sayfada elle değişiklik yapmayın.</small></p></main></section>`;
  document.body.append(host);const ui=id=>root.getElementById(id);
  const hiddenStyle=document.createElement('style');hiddenStyle.textContent='[hidden]{display:none!important}';root.append(hiddenStyle);
@@ -248,9 +248,20 @@ excelPanel.open=true;
  ui('import').onclick=run(()=>{const rows=ui('mapping').value.trim().split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split('\t').map(v=>v.trim()));if(norm(rows[0]?.[0])==='okul no')rows.shift();if(rows.some(r=>r.length!==2))throw Error('Excel’den tam iki sütun kopyalayın: Okul No ve Kitap Adı.');return prepare(rows);});
  ui('assistantImport').onclick=run(async()=>{
   const file=ui('assistantFile').files[0];
-  if(!file)throw Error('Önce Öğretmen Asistanı JSON dosyasını seçin.');
-  if(file.size>5000000)throw Error('JSON dosyası çok büyük.');
+  if(!file)throw Error('Önce Excel veya JSON dosyasını seçin.');
+  if(file.size>5000000)throw Error('Dosya çok büyük.');
 
+  if(/\.xlsx$/i.test(file.name)){
+   const workbook=XLSX.read(await file.arrayBuffer(),{type:'array'});
+   const sheet=workbook.Sheets[workbook.SheetNames[0]];
+   if(!sheet)throw Error('Excel sayfası bulunamadı.');
+   const [header,...rows]=XLSX.utils.sheet_to_json(sheet,{header:1,defval:'',blankrows:false,raw:false});
+   if(norm(header?.[0])!=='okul no'||norm(header?.[1])!=='kitap adı'||header.slice(2).some(Boolean)){
+    throw Error('İlk satırda Okul No ve Kitap Adı başlıkları olmalı.');
+   }
+   if(rows.some(row=>row.slice(2).some(Boolean)))throw Error('Excel dosyasında yalnızca iki sütun olmalı.');
+   return prepare(rows.map(([no,title])=>[String(no??'').trim(),String(title??'').trim()]));
+  }
   const data=JSON.parse(await file.text());
 
   if(
@@ -259,7 +270,7 @@ excelPanel.open=true;
     data.kind!=='student-reading' ||
     !Array.isArray(data.records)
   ){
-    throw Error('Bu dosya geçerli bir Öğretmen Asistanı öğrenci okuma paketi değil.');
+    throw Error('Bu JSON dosyasında geçerli öğrenci okuma kayıtları bulunamadı.');
   }
 
   if(!data.records.length){
@@ -283,7 +294,7 @@ excelPanel.open=true;
     classId:data.class_id || null,
     createdAt:data.created_at || null
   };
-  notice=`Öğretmen Asistanı paketi hazır: ${rows.length} öğrenci–kitap kaydı. Önizlemeyi kontrol edip onaylayın.`;
+  notice=`Yerel dosya hazır: ${rows.length} öğrenci–kitap kaydı. Önizlemeyi kontrol edip onaylayın.`;
   await persist();
 });
  for(const [id,checked]of [['everyone',true],['none',false]])ui(id).onclick=run(async()=>{ui('people').querySelectorAll('input').forEach(c=>c.checked=checked);if(state.action==='clear'&&ui('clearScope').value==='selected')await prepareClear();});
