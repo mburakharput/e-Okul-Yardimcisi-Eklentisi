@@ -137,7 +137,8 @@ excelPanel.open=true;
   if(!force){notice="Kitap listesini açmak için Kitapları getir düğmesini kullanın.";return;}
   const first=roster()[0];if(!first){notice='Önce sınıfı seçip e-Okul’daki Seç düğmesine basın.';return;}
   const ctx=context();
-  state.catalogLoad=ctx;await persist();notice='Kitapları almak için ilk öğrenci açılıyor…';render();first.button.click();
+  if(!(await OAPace.waitNavigation('studentBooks'))||context()!==ctx||!first.button.isConnected)return;
+  state.catalogLoad=ctx;await persist();notice='Kitapları almak için ilk öğrenci açılıyor…';render();OAPace.recordNavigation('studentBooks');first.button.click();
  }
  function prepare(rows){
   if(state.active || state.pending)throw Error('Önce devam eden kaydı sonuçlandırın.');
@@ -168,10 +169,11 @@ excelPanel.open=true;
    const row=roster().filter(r=>r.no===q.no);if(row.length!==1)throw Error('Öğrenci bulunamadı.');
    let p=state.pending;
    if(p && Date.now()-p.at>45000)throw Error('Ekran yanıtı doğrulanamadı. Kaydı elle kontrol edin; otomatik tekrar yapılmadı.');
-   if(!p){if(state.pace&&Date.now()>state.pace.endsAt)throw Error('İşlem süresi doldu.');const wait=OAPace.remaining(state.pace);if(wait){notice='Sıradaki öğrenci için bekleniyor.';render();return wait;}OAPace.mark(state.pace);state.pending={phase:'select',doc:docId,at:Date.now()};await persist();if(!stopped)row[0].button.click();return;}
+   if(!p){if(state.pace&&Date.now()>state.pace.endsAt)throw Error('İşlem süresi doldu.');const wait=OAPace.remaining(state.pace);if(wait){notice='Sıradaki öğrenci için bekleniyor.';render();return wait;}const navigation=OAPace.claimNavigation('studentBooks');if(navigation)return navigation;OAPace.mark(state.pace);state.pending={phase:'select',doc:docId,at:Date.now()};await persist();if(!stopped){OAPace.recordNavigation('studentBooks');row[0].button.click();}return;}
    if(p.doc===docId)return;
    if(p.phase==='saved'){
-    state.pending={...p,phase:'verify',doc:docId,at:Date.now()};await persist();if(!stopped)row[0].button.click();return;
+    const navigation=OAPace.claimNavigation('studentBooks');if(navigation)return navigation;
+    state.pending={...p,phase:'verify',doc:docId,at:Date.now()};await persist();if(!stopped){OAPace.recordNavigation('studentBooks');row[0].button.click();}return;
    }
    if(selectedNo()!==q.no)throw Error('Açılan öğrencinin okul numarası doğrulanamadı. Kayıt yapılmadı.');
    const list=books(),clearing=state.action==='clear';
@@ -184,11 +186,12 @@ excelPanel.open=true;
    }else if(p.phase==='select'){
     if(!targets.every(b=>b.box.checked===desired)){
      const save=saveButton();const before=list.filter(b=>b.box.checked).map(b=>norm(b.title));
+     const navigation=OAPace.claimNavigation('studentBooks');if(navigation)return navigation;
      state.pending={phase:'saved',doc:docId,at:Date.now(),before};await persist();
      if(stopped)return;
      if(context()!==state.context||(state.assistant&&readingClass()!==state.assistant.classKey))throw Error('Kayıt öncesinde sınıf değişti; kayıt gönderilmedi.');
      for(const b of targets)b.box.checked=desired;
-     save.click();return;
+     OAPace.recordNavigation('studentBooks');save.click();return;
     }
    }else throw Error('Bilinmeyen işlem durumu.');
    state.log.push({okul_no:q.no,kitaplar:q.books,islem:desired?'add':'remove',degisen_kitaplar:p.phase==='verify'?q.books.filter(t=>desired?!p.before.includes(norm(t)):p.before.includes(norm(t))):[],durum:p.phase==='verify'?(desired?'yeniden açılarak doğrulandı':'silme yeniden açılarak doğrulandı'):(desired?'zaten işaretli':'zaten işaretsiz')});state.index++;state.pending=null;state.tested=true;

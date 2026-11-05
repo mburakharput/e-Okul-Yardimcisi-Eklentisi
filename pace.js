@@ -86,7 +86,33 @@
     return task;
   }
 
-  const api = {selector, interval, wait, schedule, remaining, mark, request, stepDelay};
+  const navigationGaps = {menu: 3000, reading: 4000, studentBooks: 5000, dates: 6000, library: 6000};
+  const navigationKey = 'oa:last-automated-navigation';
+
+  function recordNavigation(kind) {
+    root.sessionStorage.setItem(navigationKey, Date.now() + ':' + navigationGaps[kind]);
+  }
+
+  function claimNavigation(kind) {
+    const gap = navigationGaps[kind];
+    const now = Date.now();
+    const [last, lastGap] = (root.sessionStorage.getItem(navigationKey) || '').split(':').map(Number);
+    const remaining = last + Math.max(lastGap, gap) - now;
+    if (remaining > 0 && remaining <= 6000) return remaining;
+    recordNavigation(kind);
+    return 0;
+  }
+
+  async function waitNavigation(kind) {
+    while (!documentLifetime.signal.aborted) {
+      const delay = claimNavigation(kind);
+      if (!delay) return true;
+      if (!(await wait(delay, documentLifetime.signal))) break;
+    }
+    return false;
+  }
+
+  const api = {selector, interval, wait, schedule, remaining, mark, request, stepDelay, claimNavigation, waitNavigation, recordNavigation};
   root.OAPace = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);

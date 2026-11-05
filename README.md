@@ -21,3 +21,5 @@ Not ekranında sınıfı, dönemi, dersi ve kullanılacak sütunları seçip lis
 Fotoğraf aktarımı, sınıf listesi, görüş için not okuma ve kulüp yetkisi kontrolünde aynı belge içindeki eklenti istekleri sırayla yürütülür. Yanıtlar arasında 3–7 saniyelik ek bekleme uygulanır. e-Okul’un kendi sayfa gezinmesi ve manuel kayıt düğmeleri bu sıranın dışındadır.
 
 Fotoğraf yüklemede doğrulanan kayıttan sonra sıradaki öğrenciye geçiş için varsayılan bekleme 5–10 saniyedir. Notlara göre karne görüşü önerisinde öğrenci adımları arasında 15–30 saniye beklenir. Bu iki işlemde hedef dakika da seçilebilir. Hedef süre daha uzun bir adım aralığı gerektirirse uzun olan uygulanır.
+
+Eklentinin başlattığı belge geçişlerinde menü için 3, okuma taraması için 4, öğrenci kitap işlemleri için 5, tarih ve sınıf kitaplığı işlemleri için 6 saniyelik alt sınır uygulanır. İş türü değişirse iki geçişin daha uzun sınırı kullanılır. Bekleme yeni belgeye geçildiğinde aynı sekmede hatırlanır. Elle gezinme ve e-Okul’un kendi yönlendirmeleri bu sınırın dışındadır.

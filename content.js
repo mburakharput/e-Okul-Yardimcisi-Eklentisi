@@ -312,16 +312,21 @@
           if(Date.now()-state.prepareSince<5000)return;
           await deferBook("Gerekli kitap grubu veya tür seçeneği bulunamadı.");return;
         }
+        const navigation = OAPace.claimNavigation("library");
+        if (navigation) return navigation;
         state.beat = Date.now();
         await persist();
         if (!state.active || halted || context() !== state.context) return;
         select.value = value;
+        OAPace.recordNavigation("library");
         select.dispatchEvent(new Event("change", {bubbles: true}));
         notice = "Sonraki kitap için grup ve tür hazırlanıyor…";
         render(); return; // Allow dependent options and ASP.NET postback to finish.
       }
       state.prepareSince = null;
       if (f.title.maxLength > 0 && book.kitap_adi.length > f.title.maxLength) {await deferBook("Kitap adı e-Okul alanının sınırını aşıyor.");return;}
+      const navigation = OAPace.claimNavigation("library");
+      if (navigation) return navigation;
       f.title.value = book.kitap_adi; f.pages.value = String(book.sayfa_sayisi);
       for (const e of [f.title, f.pages]) {e.dispatchEvent(new Event("input", {bubbles: true})); e.dispatchEvent(new Event("change", {bubbles: true}));}
       if (f.title.value !== book.kitap_adi || f.pages.value !== String(book.sayfa_sayisi)) throw Error("Giriş alanları doldurulamadı.");
@@ -332,7 +337,7 @@
       if (!state.active || halted) {render(); return;}
       if (context() !== state.context) throw Error("Sınıf değişti; kayıt gönderilmedi.");
       assertAssistantClass();
-      save.click(); render();
+      OAPace.recordNavigation("library");save.click(); render();
     } catch (error) {
       state.active = false; notice = error.message;
       try {await persist();} catch {} render();
