@@ -11,14 +11,16 @@ globalThis.OAActiveTask = (step, isActive, delay) => {
     if (departed || running) return;
     clearTimeout(timer);
     running = true;
+    let retryDelay;
     try {
-      await step();
+      retryDelay = await step();
     } finally {
       running = false;
       if (!departed && isActive()) timer = setTimeout(() => {
         if (isActive()) void run();
-      }, delay);
+      }, Math.max(delay, retryDelay || 0));
     }
   }
+  run.cancelPending = () => clearTimeout(timer);
   return run;
 };

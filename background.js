@@ -34,7 +34,7 @@ async function readJournal(key) {
 }
 function writeJournal(key, state) {
   return changeJournals(() => state == null ? OAWebExt.storage.session.remove(key) :
-    OAWebExt.storage.session.set({[key]: {state, expiresAt: Date.now() + JOURNAL_TTL}}));
+    OAWebExt.storage.session.set({[key]: {state, expiresAt: Date.now() + Math.max(JOURNAL_TTL, Math.min(state.pace?.gap || 0, 3600000) + 600000)}}));
 }
 OAWebExt.runtime.onMessage.addListener((message, sender, reply) => {
   if (!message || sender.id !== OAWebExt.runtime.id || !sender.tab || !/^https:\/\/e-okul\.meb\.gov\.tr\//.test(sender.url || "")) return;
@@ -58,7 +58,7 @@ OAWebExt.runtime.onMessage.addListener((message, sender, reply) => {
   (async()=>{
     const key=`journal:${sender.tab.id}:${sender.frameId}:library-delete`;
     const q=await readJournal(key),item=q?.items?.[q.index];
-    if(!q?.active || !q.bulkApproved || q.phase!=='deleting' || !item || item.id!==message.id || Date.now()-q.started>1800000)
+    if(!q?.active || !q.bulkApproved || q.phase!=='deleting' || !item || item.id!==message.id || Date.now()>Math.min(q.pace?.endsAt||q.started+1800000,q.started+4200000))
       throw Error('Toplu silme onayı geçerli değil.');
     const results=await OAWebExt.scripting.executeScript({target:{tabId:sender.tab.id,frameIds:[sender.frameId]},world:'MAIN',func:(expected)=>{
       const cls=document.querySelector('#ddlSinifiSubesi'),year=document.querySelector('#OKLMenu1_ddlHizliOgretimYili,#OKLMenu1_ddlHizliOgretimYiliYeni');

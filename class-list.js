@@ -52,12 +52,13 @@ async function fetchClass(cls, includeTC) {
   return {name:cls.name,students:parseStudents(result,cls,includeTC)};
 }
 function refreshExports(){const panel=document.getElementById('oa-class-list-panel');if(!panel)return;const selected=panel.querySelector('.oa-class-choice:checked');for(const kind of ['excel','word','pdf'])panel.querySelector('#oa-class-list-'+kind).disabled=busy||!selected;}
-async function exportSelected(kind){
+window.addEventListener('pagehide',()=>controller?.abort());
+async function exportSelected(kind, pace){
   if(busy)return;const panel=document.getElementById('oa-class-list-panel'),status=panel.querySelector('#oa-class-list-status');
   const ids=[...panel.querySelectorAll('.oa-class-choice:checked')].map(e=>e.value),classes=available.filter(c=>ids.includes(c.id)),tc=panel.querySelector('#oa-class-list-tc').checked;
   if(!classes.length)return;
-  busy=true;controller=new AbortController();refreshExports();panel.querySelectorAll('input').forEach(e=>e.disabled=true);let results=[];
-  try{for(const [i,cls] of classes.entries()){status.textContent=`${cls.name} alınıyor (${i+1}/${classes.length})…`;results.push(await fetchClass(cls,tc));}
+  busy=true;controller=new AbortController();refreshExports();panel.querySelectorAll('input').forEach(e=>e.disabled=true);let results=[];pace.input.disabled=true;
+  try{const gap=OAPace.interval(pace.minutes(),classes.length);for(const [i,cls] of classes.entries()){if(i){status.textContent="Sıradaki sınıf için bekleniyor.";if(!(await OAPace.wait(gap,controller.signal)))break;}status.textContent=`${cls.name} alınıyor (${i+1}/${classes.length})…`;results.push(await fetchClass(cls,tc));}
     if(controller.signal.aborted)throw Error('İşlem durduruldu.');
     const exporter=globalThis.OAClassListExport;
     let blob,name;
@@ -67,7 +68,7 @@ async function exportSelected(kind){
     if(controller.signal.aborted)throw Error('İşlem durduruldu.');
     exporter.download(blob,name);status.textContent=`${classes.length} sınıf, ${results.reduce((n,c)=>n+c.students.length,0)} öğrenci için dosya hazırlandı.`;
   }catch(e){status.textContent=controller.signal.aborted?'İşlem durduruldu.':e.message;}
-  finally{for(const c of results){for(const s of c.students){delete s.tc;}c.students.length=0;}results=[];busy=false;controller=null;panel.querySelectorAll('input').forEach(e=>e.disabled=false);refreshExports();}
+  finally{for(const c of results){for(const s of c.students){delete s.tc;}c.students.length=0;}results=[];busy=false;controller=null;pace.input.disabled=false;panel.querySelectorAll('input').forEach(e=>e.disabled=false);refreshExports();}
 }
 
 async function loadClasses() {
@@ -434,7 +435,9 @@ globalThis.OAOpenClassList = function () {
         controller?.abort();
         panel.hidden = true;
       };
-      for(const kind of ['excel','word','pdf'])panel.querySelector('#oa-class-list-'+kind).onclick=()=>void exportSelected(kind);
+      const pace=OAPace.selector();
+      panel.querySelector('#oa-class-list-status').before(pace.label);
+      for(const kind of ['excel','word','pdf'])panel.querySelector('#oa-class-list-'+kind).onclick=()=>void exportSelected(kind,pace);
     }
 
     panel.hidden = false;

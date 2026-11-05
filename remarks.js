@@ -127,24 +127,31 @@
  const gradeHints=new Map();let gradeAbort=null;
  const gradePanel=document.createElement('details');gradePanel.id='gradeSuggestions';
  gradePanel.innerHTML=`<summary>✨ Notlara göre görüş grubu öner</summary><p>Tüm derslerin yazılı ve ders içi katılım notlarını ayrı değerlendirir. Boş notlar sıfır sayılmaz. Bu hesap resmî ağırlıklı dönem ortalaması değildir.</p><div id="gradeBands"></div><label><input id="gradeCompare" type="checkbox" checked> Yazılı ve katılım arasındaki farkı da değerlendir</label><label>Güçlü not eşiği <input id="gradeHigh" type="number" min="1" max="100" value="75"></label><label>Destek eşiği <input id="gradeLow" type="number" min="0" max="99" value="60"></label><label><input id="gradeKeep" type="checkbox" checked> Elle seçtiğim grupları ve metinleri koru</label><button id="gradeRead" type="button">Notları oku ve grupları öner</button><button id="gradeStop" type="button" disabled>Durdur</button><p>Öneriler öğrenci kartlarına gelir. Grubu değiştirebilir, görüşleri hazırlayıp kontrol ettikten sonra kaydedebilirsiniz. Notlar yalnız bu sayfada değerlendirilir.</p>`;
+ const gradePace=OAPace.selector();gradePanel.append(gradePace.label);
+ window.addEventListener('pagehide',()=>gradeAbort?.abort());
  ui('groupLabel').before(gradePanel);
  let gradeConfig=RemarksGrades.settings();
  function renderGradeBands(){ui('gradeBands').replaceChildren();for(let i=0;i<5;i++){const row=document.createElement('label');row.append(`${i?gradeConfig.bounds[i-1]:0} – `);if(i<4){const bound=document.createElement('input');bound.type='number';bound.min='1';bound.max='99';bound.value=gradeConfig.bounds[i];bound.dataset.bound=String(i);bound.style.width='65px';row.append(bound);}else row.append('100');row.append(i<4?' altındaki puanlar':' dahil');const select=document.createElement('select');select.dataset.band=String(i);for(const [k,g] of Object.entries(RemarksCore.groups))if(!['conduct','participation','examSupport'].includes(k))select.append(opt(k,g.label));select.value=gradeConfig.groups[i];row.append(select);ui('gradeBands').append(row);}}
  renderGradeBands();
  function gradeSettings(){return RemarksGrades.settings({bounds:[...ui('gradeBands').querySelectorAll('[data-bound]')].map(e=>Number(e.value)),groups:[...ui('gradeBands').querySelectorAll('[data-band]')].map(e=>e.value),compare:ui('gradeCompare').checked,high:Number(ui('gradeHigh').value),low:Number(ui('gradeLow').value)});}
- gradePanel.addEventListener('change',()=>{try{gradeConfig=gradeSettings();void OAWebExt.storage.local.set({'oa:remarks-grade-settings':gradeConfig});}catch(e){notice=e.message;status();}});
+ gradePanel.addEventListener('change',event=>{if(event.target===gradePace.input)return;try{gradeConfig=gradeSettings();void OAWebExt.storage.local.set({'oa:remarks-grade-settings':gradeConfig});}catch(e){notice=e.message;status();}});
  ui('gradeStop').onclick=()=>gradeAbort?.abort();
  ui('gradeRead').onclick=run(async()=>{
   if(view!=='class'||busy||state.pending)throw Error('Önce sınıf öğretmeni görüş ekranını ve öğrenci listesini açın.');
   if(!info)throw Error('Önce öğrencileri listeleyin.');const config=gradeSettings(),ctx=context(),term=Number(ui('term').value)+1;
   const cls=document.querySelector('#ddlSinifiSubesi'),year=document.querySelector('select[id*=ddlHizliOgretimYili]');
   if(!cls||!year)throw Error('Sınıf veya öğretim yılı okunamadı.');
-  const pupils=[...info.pupils];gradeAbort=new AbortController();busy=true;ui('gradeRead').disabled=true;ui('gradeStop').disabled=false;
+  const minutes=gradePace.minutes();const pupils=[...info.pupils];gradeAbort=new AbortController();busy=true;ui('gradeRead').disabled=true;ui('gradeStop').disabled=false;
   for(const e of gradePanel.querySelectorAll('input,select'))e.disabled=true;
   let assigned=0,missing=0,kept=0,processed=0;
   try{
    notice='Öğrencilerin yetkili not defteri bağlantıları okunuyor…';status();
    const records=await RemarksGradesReader.list(cls.selectedOptions[0].textContent,year.selectedOptions[0].textContent,gradeAbort.signal);
+   const eligible=pupils.filter(p=>{
+    const d=state.draft[key(p)];
+    return editable(p.fields[term-1])&&!(ui('gradeKeep').checked&&(d.manualGroup||d.text||d.group&&!d.autoGroup))&&records.filter(r=>r.no===p.no&&norm(r.name)===norm(p.name)).length===1;
+   });
+   const gap=OAPace.interval(minutes,Math.max(1,eligible.length));let requested=0;
    for(const p of pupils){
     if(gradeAbort.signal.aborted)throw new DOMException('Durduruldu','AbortError');if(context()!==ctx)throw Error('Sınıf veya dönem değişti; okuma durduruldu.');
     const d=state.draft[key(p)];if(!editable(p.fields[term-1])){processed++;continue;}
@@ -153,6 +160,9 @@
     const matches=records.filter(r=>r.no===p.no&&norm(r.name)===norm(p.name));
     if(matches.length!==1){missing++;gradeHints.set(key(p),'Not defteri tek olarak eşleşmedi; grubu elle seçin.');processed++;continue;}
     try{
+     if(requested){notice='Sıradaki öğrencinin not defteri için bekleniyor.';status();if(!(await OAPace.wait(gap,gradeAbort.signal)))throw new DOMException('Durduruldu','AbortError');}
+     if(context()!==ctx)throw Error('Sınıf veya dönem değişti; okuma durduruldu.');
+     requested++;
      const courses=await RemarksGradesReader.read(matches[0],term,gradeAbort.signal);if(context()!==ctx)throw Error('Sınıf veya dönem değişti; okuma durduruldu.');
      const suggestion=RemarksGrades.suggest(courses,config);
      const format=n=>n===null?'eksik':n.toFixed(1);

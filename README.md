@@ -10,4 +10,10 @@ Eklenti yalnızca seçili e-Okul sekmesine geçici erişim ister. Öğretmen Asi
 
 ## Geçici veriler
 
-İlk panel açılışında eski eklenti işlem kuyrukları ve eklentinin e-Okul kökeninde tuttuğu eski fotoğraf taslakları temizlenir. Açık bir eski sekme fotoğraf veritabanını kilitliyorsa sekmeyi kapatıp yeniden deneyin. Fotoğraf taslakları artık panel belleğinde tutulur. Yeni işlem kuyrukları tarayıcı oturumuyla sınırlıdır ve son yazmadan 30 dakika sonra kullanılamaz. Süresi dolan kuyruklar sonraki panel açılışında silinir. Eklenti ayarları ve kullanıcıya gösterilen işlem geçmişi korunur.
+İlk panel açılışında eski eklenti işlem kuyrukları ve eklentinin e-Okul kökeninde tuttuğu eski fotoğraf taslakları temizlenir. Açık bir eski sekme fotoğraf veritabanını kilitliyorsa sekmeyi kapatıp yeniden deneyin. Fotoğraf taslakları artık panel belleğinde tutulur. Yeni işlem kuyrukları tarayıcı oturumuyla sınırlıdır. Kuyruklar son yazmadan 30 dakika sonra veya seçilen bekleme aralığı daha uzunsa o aralık artı 10 dakika sonunda kullanılamaz. Süresi dolan kuyruklar sonraki panel açılışında silinir. Eklenti ayarları ve kullanıcıya gösterilen işlem geçmişi korunur.
+
+## İşlem hızı ve yerel not dosyası
+
+Toplu işlemlerde hedef süre **5, 10, 15, 30, 45 veya 60 dakika** olarak seçilebilir. Bekleme ardışık öğrenci, kitap veya sınıf adımlarına dağıtılır. Tek adımlı işlemler hemen yapılır. e-Okul yanıt süresi, belge değişiminden sonra panelin tekrar açılması ve oturum kapanması toplam süreyi etkiler. Eklenti beklerken oturumu canlı tutmak için istek göndermez. Oturum kapanırsa yeniden giriş yapıp son adımın sonucunu kontrol edin.
+
+Not ekranında sınıfı, dönemi, dersi ve kullanılacak sütunları seçip listeyi açın. Panelde **Yerel JSON dosyasından not doldur** alanına aynı ekrandan alınan **Ekran verisini indir** biçimindeki dosyayı yükleyin. Dosyadaki `grades` listesinin her satırında okul numarası `no` ve not türlerine göre `values` bulunur. Örneğin `"values": {"written1": "85"}` ilk yazılı notunu belirtir. Boş notlar mevcut alanı değiştirmez. Önizlemeyi onaylayınca alanlar öğrenci öğrenci doldurulur. Tamamlandığında alanları kontrol edip e-Okul’un **Kaydet** düğmesine kendiniz basın.

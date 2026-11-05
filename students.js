@@ -155,6 +155,8 @@ excelPanel.open=true;
  }
  function archived(){return [...(state.history || []),...(state.log.length?[{action:state.action || 'add',context:state.context,log:state.log}]:[])];}
  async function pause(message){state.active=false;notice=message;await persist();render();}
+ const pace=OAPace.selector();
+ ui('all').before(pace.label);
  const tick=OAActiveTask(step,()=>state.active,1200);
  async function step(){
   if(busy || !state.active)return;busy=true;
@@ -166,7 +168,7 @@ excelPanel.open=true;
    const row=roster().filter(r=>r.no===q.no);if(row.length!==1)throw Error('Öğrenci bulunamadı.');
    let p=state.pending;
    if(p && Date.now()-p.at>45000)throw Error('Ekran yanıtı doğrulanamadı. Kaydı elle kontrol edin; otomatik tekrar yapılmadı.');
-   if(!p){state.pending={phase:'select',doc:docId,at:Date.now()};await persist();if(!stopped)row[0].button.click();return;}
+   if(!p){if(state.pace&&Date.now()>state.pace.endsAt)throw Error('İşlem süresi doldu.');const wait=OAPace.remaining(state.pace);if(wait){notice='Sıradaki öğrenci için bekleniyor.';render();return wait;}OAPace.mark(state.pace);state.pending={phase:'select',doc:docId,at:Date.now()};await persist();if(!stopped)row[0].button.click();return;}
    if(p.doc===docId)return;
    if(p.phase==='saved'){
     state.pending={...p,phase:'verify',doc:docId,at:Date.now()};await persist();if(!stopped)row[0].button.click();return;
@@ -282,8 +284,8 @@ excelPanel.open=true;
   await persist();
 });
  for(const [id,checked]of [['everyone',true],['none',false]])ui(id).onclick=run(async()=>{ui('people').querySelectorAll('input').forEach(c=>c.checked=checked);if(state.action==='clear'&&ui('clearScope').value==='selected')await prepareClear();});
- for(const [id,single]of [['one',true],['all',false]])ui(id).onclick=run(async()=>{if(bridgeImporting||busy||state.active)return;if(state.assistant&&!single&&!state.tested)throw Error('Önce bir öğrenciyi deneyip sonucu kontrol edin.');if(state.assistant&&readingClass()!==state.assistant.classKey)throw Error('Kaynak sınıfla e-Okul sınıfı eşleşmiyor.');if(!ui('confirm').checked)throw Error('Önce eşleşmeleri kontrol edip onay kutusunu işaretleyin.');if(context()!==state.context)throw Error('Sınıf değişti; listeyi yeniden hazırlayın.');if(state.pending)throw Error('Belirsiz kayıt var; işlem raporunu kontrol edin.');stopped=false;state.single=single;state.active=true;notice='Öğrenci açılıyor…';await persist();await tick();});
- ui('stop').onclick=run(async()=>{stopped=true;await pause('Durduruldu. Gönderilmiş kayıt geri alınmaz.');});
+ for(const [id,single]of [['one',true],['all',false]])ui(id).onclick=run(async()=>{if(bridgeImporting||busy||state.active)return;if(state.assistant&&!single&&!state.tested)throw Error('Önce bir öğrenciyi deneyip sonucu kontrol edin.');if(state.assistant&&readingClass()!==state.assistant.classKey)throw Error('Kaynak sınıfla e-Okul sınıfı eşleşmiyor.');if(!ui('confirm').checked)throw Error('Önce eşleşmeleri kontrol edip onay kutusunu işaretleyin.');if(context()!==state.context)throw Error('Sınıf değişti; listeyi yeniden hazırlayın.');if(state.pending)throw Error('Belirsiz kayıt var; işlem raporunu kontrol edin.');stopped=false;state.single=single;state.pace=OAPace.schedule(pace.minutes(),single?1:Math.max(1,state.queue.length-state.index));state.active=true;notice='Öğrenci açılıyor…';await persist();await tick();});
+ ui('stop').onclick=run(async()=>{stopped=true;tick.cancelPending();await pause('Durduruldu. Gönderilmiş kayıt geri alınmaz.');});
  ui('reconcile').onclick=run(async()=>{
   if(context()!==state.context)throw Error('Önce işlemin başladığı sınıfa dönün.');
   if(!state.pending || state.active)return;
@@ -291,7 +293,7 @@ excelPanel.open=true;
    state.pending=null;notice='Henüz kayıt gönderilmemişti. Bir öğrenciyi dene ile devam edebilirsiniz.';await persist();return;
   }
   state.pending={...state.pending,phase:'saved',doc:'manual-reconcile',at:Date.now()};
-  stopped=false;state.active=true;state.single=true;notice='Kayıt göndermeden öğrenci yeniden açılıp kontrol ediliyor.';await persist();await tick();
+  stopped=false;state.active=true;state.single=true;state.pace=null;notice='Kayıt göndermeden öğrenci yeniden açılıp kontrol ediliyor.';await persist();await tick();
  });
  ui('fold').onclick=()=>{const main=root.querySelector('main');main.hidden=!main.hidden;};
  ui('report').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='eokul-ogrenci-islem-raporu.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};

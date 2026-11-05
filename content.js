@@ -261,6 +261,8 @@
   }
 
   async function pause(message) {state.active = false; notice = message; await persist(); render();}
+  const pace = OAPace.selector();
+  ui("all").before(pace.label);
   const tick = OAActiveTask(step, () => state?.active, 500);
   async function step() {
     if (!state || busy || (!state.active && !state.pending) || (halted && !state.pending)) return;
@@ -284,8 +286,11 @@
         if (state.active && Date.now() - state.pending.time > 45000) {await deferBook("Kayıt sonucu doğrulanamadı; yeniden göndermeden e-Okul listesini kontrol edin.",true);return;}
         return;
       }
-      const {save} = readiness();
+      if (state.pace && Date.now() > state.pace.endsAt) throw Error("İşlem süresi doldu.");
       if (state.index >= state.books.length) {await pause("Liste tamamlandı."); return;}
+      const wait = OAPace.remaining(state.pace);
+      if (wait) {notice = "Sıradaki kitap için bekleniyor.";render();return wait;}
+      const {save} = readiness();
       if (f.title.value.trim() || f.pages.value.trim()) throw Error("Giriş alanlarında mevcut bilgi var. Kaydedin veya alanları temizleyip tekrar başlayın.");
       const book = state.books[state.index];
       if (table.rows.some(cells => C.titleKey(cells[table.title]) === C.titleKey(book.kitap_adi))) {
@@ -320,6 +325,7 @@
       f.title.value = book.kitap_adi; f.pages.value = String(book.sayfa_sayisi);
       for (const e of [f.title, f.pages]) {e.dispatchEvent(new Event("input", {bubbles: true})); e.dispatchEvent(new Event("change", {bubbles: true}));}
       if (f.title.value !== book.kitap_adi || f.pages.value !== String(book.sayfa_sayisi)) throw Error("Giriş alanları doldurulamadı.");
+      OAPace.mark(state.pace);
       state.pending = {book, before: C.matchingRows(table.rows, book, table.title, table.pages), time: Date.now()};
       state.beat = Date.now(); notice = "";
       await persist(); // Commit the uncertain operation before any irreversible click.
@@ -346,12 +352,13 @@
       }
       state.prepareSince = null;
       if (state.context && state.context !== context()) throw Error("Bu işlem başka sınıfta başladı. O sınıfa dönün veya raporu indirip hazır listeyi yeniden başlatın.");
+      state.pace = OAPace.schedule(pace.minutes(), mode === "one" ? 1 : Math.max(1,state.books.length-state.index));
       state.context = context(); state.active = true; state.mode = mode; state.beat = Date.now(); halted = false; notice = "";
       await persist(); render(); await tick();
     } catch (error) {state.active = false; notice = error.message; render();}
   }
   ui("all").onclick = () => start("all");
-  ui("stop").onclick = () => {halted = true; pause("Durduruldu. Gönderilmiş bir kayıt varsa sonucu e-Okul'dan kontrol edin.").catch(e => {notice = e.message; render();});};
+  ui("stop").onclick = () => {halted = true; tick.cancelPending(); pause("Durduruldu. Gönderilmiş bir kayıt varsa sonucu e-Okul'dan kontrol edin.").catch(e => {notice = e.message; render();});};
   ui("collapse").onclick = () => {const main = shadow.querySelector("main"); main.hidden = !main.hidden; ui("collapse").textContent = main.hidden ? "+" : "−";};
   async function chooseSelection(group, grade = null) {
     if (busy || state.active || state.pending) return;
@@ -453,7 +460,7 @@
       notice = state.statusMessage || "";
       // Migrate the remaining queue without changing progress or the pending journal.
       state.books = C.validate(state.books);
-      if (state.active && (Date.now() - state.beat > 60000 || state.context !== context())) {
+      if (state.active && (Date.now() - Math.max(state.beat, state.pace?.nextAt || 0) > 60000 || state.context !== context())) {
         state.active = false; notice = "Önceki işlem duraklatıldı. Sınıfı ve varsa belirsiz kaydı kontrol edin."; await persist();
       }
       render();

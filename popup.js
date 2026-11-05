@@ -5,6 +5,7 @@
   const files = [
     "runtime-compat.js",
     "active-task.js",
+    "pace.js",
     "history.js",
     "books.js",
     "core.js",
@@ -21,6 +22,7 @@
     "remarks-grades-reader.js",
     "remarks.js",
     "sync-core.js",
+    "grade-file.js",
     "sync.js",
     "reading-pull.js",
     "date-batch.js",
