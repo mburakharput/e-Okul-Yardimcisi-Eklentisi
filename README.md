@@ -1,4 +1,16 @@
-# Öğretmen Asistanı e-Okul Yardımcısı
+<h1 align="center">Öğretmen Asistanı e-Okul Yardımcısı</h1>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Version-2.12.6-2563EB" alt="Version 2.12.6" />
+  <img src="https://img.shields.io/badge/Microsoft%20Edge-Extension-0078D7?logo=microsoftedge&logoColor=white" alt="Microsoft Edge" />
+</p>
+
+<p align="center">
+  <a href="README.md"><img src="https://img.shields.io/badge/Dil-Türkçe-E30A17?style=for-the-badge" alt="Türkçe" /></a>
+  <a href="README.en.md"><img src="https://img.shields.io/badge/Language-English-2563EB?style=for-the-badge" alt="English" /></a>
+</p>
+
+---
 
 Özgün e-Okul eklentisinin ayrı çalışma deposu. Sürüm: **2.12.6**.
 
